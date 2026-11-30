@@ -1,0 +1,26 @@
+{
+  "version": "0.2",
+  "language": "en-GB",
+  "files": ["**/*.md"],
+  "ignorePaths": ["CHANGELOG.md", "samples/**", "node_modules/**", "publishing/**"],
+  "ignoreRegExpList": ["/`[^`]*`/g", "/https?:\\/\\/\\S+/g"],
+  "words": [
+    "Fabric", "OneLake", "Lakehouse", "lakehouse", "Datasphere", "Dataverse", "Databricks", "Dremio", "HorizonDB",
+    "BigQuery", "Snowflake", "Iceberg", "Parquet", "Delta", "VNet", "Entra", "SAMI", "UAMI", "CDC", "KQL",
+    "catalog", "catalogs", "replicator", "upsert", "upserts", "reseed", "reseeds", "autoreseed", "sysadmin",
+    "binlog", "WAL", "RMAN", "ARCHIVELOG", "Kusto", "Terraform", "AVEVA", "Pryce", "Maher", "Hyong", "DCO", "Excalidraw",
+    "powerapps", "uncheckpointed", "cicd", "SQLDB", "AWLT", "Eventstreams", "eventstream", "ADLS",
+    "Eventhouse", "lakehouses", "reshare", "queryset", "lookback", "SSMS", "ABFS",
+    "OCMT", "PITR", "writable", "columnstore", "nonclustered", "rowstore", "secondaries", "dialog",
+    "maxtrans", "Exadata", "desupported", "OPDG", "NOARCHIVELOG", "multitenant", "Burstable",
+    "hypertables", "varbit", "binlogs", "GTID", "GTIDs", "VARCHAR", "TINYTEXT", "MEDIUMTEXT",
+    "LONGTEXT", "TINYBLOB", "MEDIUMBLOB", "LONGBLOB", "LINESTRING", "pushdown", "versionless",
+    "unlogged", "Snowsight", "HMAC", "Delegator", "Grantable", "AMPLS", "ABAP", "Aecor",
+    "ASAPIO", "Simplement", "Theobald", "Analyzer", "DMIS", "writeback", "reauthenticates",
+    "reauthentication", "BYOS", "multicompany", "Teradata", "Sybase", "VSAM", "Debezium",
+    "replayable", "Qlik", "nullability", "ZSTD", "Nonsequential", "pyarrow", "Polyform",
+    "Noncommercial", "mirrorconfig", "resnapshot", "resnapshotting", "Senf", "mirrorpostgres", "srutz", "CETAS",
+    "HIGHWATERMARK", "DPAPI", "Streamlit", "nikunj", "itdhm", "lmoloney", "sqllocks",
+    "mdrakiburrahman", "Xtract", "Stelo", "Striim", "Tessell", "Profisee"
+  ]
+}

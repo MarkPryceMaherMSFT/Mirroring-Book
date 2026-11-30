@@ -1,0 +1,11 @@
+{
+  // markdownlint settings for the book
+  "default": true,
+  "MD013": false,          // line length: prose is not wrapped
+  "MD024": { "siblings_only": true },   // chapters keep headings unique; CHANGELOG repeats sub-headings per entry
+  "MD033": { "allowed_elements": ["a", "br", "sup", "sub", "details", "summary"] },
+  "MD036": false,          // bold labels such as **Part index:** are intentional
+  "MD040": true,           // every code fence needs a language
+  "MD041": true,           // first line is the H1
+  "MD046": { "style": "fenced" }
+}

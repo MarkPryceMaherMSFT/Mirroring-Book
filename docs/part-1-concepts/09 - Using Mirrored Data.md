@@ -1,0 +1,190 @@
+# Chapter 9: Using Mirrored Data
+
+> **Part 1: Concepts and Architecture**
+>
+> **Purpose:** Query mirrored tables with SQL and Spark, combine them with other Fabric data, and choose the right Power BI storage mode.
+
+**Part index:** [Chapters in Part 1](readme.md)
+
+A mirrored database is a read-only analytical copy that you can query, join with other Fabric data and report on. This chapter covers the ways to read it. Who can read what on each path is in [Securing Mirrored Data](05%20-%20Securing%20Mirrored%20Data.md), so read that chapter before you add consumers.
+
+Mirroring does not copy source row-level security, column-level security or masking. SQL rules on the SQL analytics endpoint protect SQL queries only. Spark, direct OneLake access and Direct Lake on OneLake models ignore them, so protect those paths with OneLake security roles.
+
+![A mirrored database of Delta tables in OneLake feeds five consumers: the SQL analytics endpoint for queries and cross-database joins within one workspace, Spark notebooks, Power BI in Direct Lake or DirectQuery mode, shortcuts that appear as Lakehouse tables without copying data, and external SQL clients and Delta readers](../assets/diagrams/chapter-08/diagram-01.png)
+
+*Figure 9.1: Ways to use a mirrored database.*
+
+## Query with the SQL analytics endpoint
+
+- Mirrored tables are read-only: `INSERT`, `UPDATE` and `DELETE` are not supported.
+- You can create views, functions and stored procedures. They are metadata objects and do not write to the mirrored tables.
+- New tables and columns appear after metadata sync. If one is missing, select **Refresh** in the endpoint's **Explorer** toolbar. [The Anatomy of a Mirrored Database](04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md) explains metadata sync and the full freshness check.
+- The endpoint shares the Fabric Data Warehouse engine, so new T-SQL query features, such as [`QUALIFY`](https://learn.microsoft.com/sql/t-sql/queries/select-qualify-clause-transact-sql?view=fabric) and the [regular-expression functions](https://learn.microsoft.com/fabric/data-warehouse/regular-expressions), work there too. Check each feature's page for its status before you rely on it.
+
+To connect a client tool, use the endpoint's SQL connection string as the server name. Get Mirrored Database also returns it as `sqlEndpointProperties.connectionString`.
+
+### Long strings
+
+The SQL analytics endpoint supports `varchar(max)` up to 16 MB, but each source has its own string or JSON projection limit:
+
+| Mirrored source | `varchar(max)` limit |
+| --- | --- |
+| SQL Server, Azure SQL Database, Azure SQL Managed Instance | 1 MB |
+| SQL database in Fabric | 1 MB |
+| Azure Cosmos DB | 2 MB |
+| Cosmos DB in Fabric | Its native limitations still warn of 8 KB JSON truncation; do not import the external connector's 2 MB contract. |
+
+Tables first mirrored before 18 November 2025 still use `varchar(8000)` and truncate longer strings. To check, run:
+
+```sql
+SELECT TABLE_SCHEMA, TABLE_NAME, COLUMN_NAME, CHARACTER_MAXIMUM_LENGTH
+FROM INFORMATION_SCHEMA.COLUMNS
+WHERE DATA_TYPE = 'varchar'
+ORDER BY CHARACTER_MAXIMUM_LENGTH;
+```
+
+A length of -1 means `varchar(max)`; 8000 means the declared endpoint limit is 8,000 characters, not proof that any actual value was truncated. Where the source supports mirrored-table removal and resnapshotting, moving an older table to `varchar(max)` requires removing it and adding it back. Plan for the deleted replica and reload. Do not assume Fabric SQL's Configure Replication picker purges previously mirrored data; follow its source-specific procedure.
+
+Through a Lakehouse shortcut, the Lakehouse's own SQL analytics endpoint applies its limits: it truncates strings at 8 KB unless it uses new metadata sync.
+
+## Read mirrored tables with Spark
+
+Spark reads the Delta tables in OneLake directly. It sees a change as soon as the replicator commits it, without waiting for metadata sync.
+
+### Create a shortcut in a Lakehouse
+
+1. Open a Lakehouse, or create one.
+2. Select **Get data** › **New shortcut**, then **Microsoft OneLake**.
+3. Select the mirrored database, then the tables you want.
+4. Select **Next**, then **Create**.
+
+The shortcuts appear as Lakehouse tables. To start a notebook, select **...** next to a table, then **Open in notebook** › **New notebook**.
+
+![Lakehouse explorer listing shortcut tables from a mirrored database, with the menu for one table open at Open in notebook, offering New notebook or Existing notebook, beside a preview of the table's rows](../assets/setup/chapter-08/mirrored-shortcut-open-notebook.png)
+
+*Figure 9.2: Opening a shortcut to a mirrored table in a notebook. Image: Microsoft, from [Explore data in your mirrored database with notebooks](https://learn.microsoft.com/fabric/mirroring/explore-onelake-shortcut), CC BY 4.0.*
+
+A shortcut does not copy data. Its effective identity and access mode determine access at the shortcut and the target: delegated reads can use an owner or connection identity rather than the viewer. For OneLake-secured mirrored tables, preserve the supported user-identity path and producer rules described in [Securing Mirrored Data](05%20-%20Securing%20Mirrored%20Data.md). Use shortcuts for notebooks and cross-workspace access, then test both allowed and denied identities.
+
+### Count rows in Spark
+
+In a notebook attached to that Lakehouse:
+
+```python
+# Read through the Lakehouse shortcut
+orders = spark.read.table("Orders")
+print("Rows in OneLake:", orders.count())
+
+# Or read the Delta table by path, without a shortcut.
+# Take the IDs from oneLakeTablesPath in the Get Mirrored Database response.
+path = "abfss://<workspaceId>@onelake.dfs.fabric.microsoft.com/<mirroredDatabaseId>/Tables/dbo/Orders"
+print("Rows by path:", spark.read.format("delta").load(path).count())
+```
+
+Older mirrors that flatten schemas into table names have no schema folder, so leave `dbo/` out of the path and use the table's folder name. Then count the same table in the SQL analytics endpoint:
+
+```sql
+SELECT COUNT_BIG(*) AS endpoint_rows
+FROM dbo.Orders;
+```
+
+Compare the same authorised rows and a consistent observation window. If Spark has a committed change that SQL cannot see, check metadata sync and refresh the endpoint. If neither path has the change, check **Monitor replication** and source capture. Different security identities or concurrent writes can also explain different counts.
+
+### Other Delta readers
+
+- Read through the Delta log with a Delta-aware reader. Reading the Parquet files on their own can return obsolete rows or miss changes.
+- OneLake exposes [ADLS Gen2-compatible APIs](https://learn.microsoft.com/fabric/onelake/onelake-access-api), so Azure Databricks and other Spark engines can read mirrored tables with Microsoft Entra authentication. Tables protected by OneLake row or column rules need an engine that [supports OneLake security](https://learn.microsoft.com/fabric/onelake/security/read-secured-data).
+- The [OneLake Table Read API](https://learn.microsoft.com/fabric/onelake/table-apis/table-apis-overview), in preview, returns table data as Apache Arrow and applies OneLake security. Its token audience is Azure Storage, not the Fabric API.
+- The [OneLake Iceberg table APIs](https://learn.microsoft.com/fabric/onelake/table-apis/iceberg-table-apis-overview) cannot write to mirrored tables. Change the data at the source.
+- [OneLake Catalog](https://learn.microsoft.com/fabric/governance/onelake-catalog-overview) lists mirrored tables, so people can find them without opening each item. Finding a table does not grant access to its data.
+
+## Tools
+
+| Tool | Connects through | Notes |
+| --- | --- | --- |
+| SQL Server Management Studio (SSMS) | SQL analytics endpoint (TDS) | Read-only access to mirrored tables |
+| Visual Studio Code with the MSSQL extension | SQL analytics endpoint (TDS) | Querying and development |
+| DBeaver | JDBC, with the SQL Server driver | Community tool with broad compatibility |
+| Excel | **Get Data** › SQL Server | Reads mirrored tables |
+| Tableau | SQL Server connector | Read-only analytics |
+| Power BI Desktop | Direct Lake, DirectQuery or Import | See the next section |
+| Fabric notebooks | OneLake, through Spark | Read Delta tables directly |
+| Azure Databricks and Apache Spark | OneLake ABFS (ADLS Gen2 API) | Read Delta tables directly |
+
+Azure Data Studio is retired, so use SSMS or Visual Studio Code with the MSSQL extension instead. See [Azure Data Studio retirement](https://learn.microsoft.com/sql/tools/whats-happening-azure-data-studio?view=sql-server-ver17).
+
+## Cross-database queries
+
+Within one workspace, the SQL analytics endpoint can join mirrored tables with warehouses and other SQL analytics endpoints. Use three-part names, `[item].[schema].[table]`, where the first part is the Fabric item name:
+
+```sql
+SELECT
+    m.OrderID,
+    m.OrderDate,
+    m.TotalAmount,
+    w.CustomerSegment
+FROM
+    [SalesMirror].[dbo].[Orders] AS m
+INNER JOIN
+    [SalesWarehouse].[dbo].[CustomerSegments] AS w
+    ON m.CustomerID = w.CustomerID
+WHERE
+    m.OrderDate >= '2024-01-01';
+```
+
+Three-part names do not reach other workspaces. For a mirror in another workspace, create a shortcut in a Lakehouse in your workspace and query it through that Lakehouse. See [Write a cross-database query](https://learn.microsoft.com/fabric/data-warehouse/query-warehouse#write-a-cross-database-query).
+
+## Power BI
+
+### Which storage mode?
+
+| Mode | Choose it when | Security that applies |
+| --- | --- | --- |
+| Direct Lake on OneLake | You secure data with OneLake roles and want Direct Lake speed with no fallback | OneLake security. SQL RLS on the endpoint is not applied. |
+| Direct Lake on SQL | You need SQL views, or SQL RLS on the endpoint | The endpoint's permissions. Views and SQL RLS fall back to DirectQuery. |
+| DirectQuery | Every query must see the latest data under the endpoint's rules | The endpoint's permissions, for the viewer or the connection's identity |
+| Import | The model is small, needs Power Query transformations, or must work without a Fabric capacity | Semantic-model RLS. SQL rules apply only to the refresh identity. |
+
+![Delta Parquet files in OneLake are read by direct file access into a Direct Lake semantic model in Power BI, which serves reports and dashboards](../assets/diagrams/chapter-08/diagram-02.png)
+
+*Figure 9.3: Direct Lake reads Delta files from OneLake (SQL-based discovery and DirectQuery fallback are not shown).*
+
+### Direct Lake
+
+Direct Lake loads Delta data into the model's engine on demand, without an Import copy. Its refresh, called framing, only updates the model's references to the latest Delta files, so it usually takes a few seconds. With automatic updates on, the model follows the mirror without a schedule, but a mirrored change still takes a little time to reach every report.
+
+- **Direct Lake on OneLake** reads the Delta tables directly and never falls back to DirectQuery.
+- **Direct Lake on SQL** uses the SQL analytics endpoint to discover tables and check permissions. It falls back to DirectQuery for SQL views and SQL-based granular access control. If you disable fallback, those queries fail instead.
+
+With single sign-on (SSO), Direct Lake on OneLake checks each viewer's OneLake access. With a fixed-identity connection and SSO turned off, it uses that identity instead. Microsoft strongly recommends a fixed-identity cloud connection when you use semantic-model RLS. The model owner also needs access to the tables for framing. Test as an intended viewer and as someone who must be denied, following [Integrate Direct Lake security](https://learn.microsoft.com/fabric/fundamentals/direct-lake-security-integration).
+
+Check these constraints early:
+
+- The model must be in the same region as the mirrored database's workspace. Otherwise, create a Lakehouse in the model's region with shortcuts to the tables, and build the model on that.
+- Direct Lake uses cloud connections only; it cannot work through any gateway.
+- Deployment pipeline data source rules do not work with Direct Lake on OneLake. Use M parameters and parameter rules instead.
+- Each capacity size has guardrails for files, row groups and rows per table. Above them, a Direct Lake on OneLake refresh fails and Direct Lake on SQL falls back to DirectQuery. See the [Direct Lake overview](https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview).
+
+### Create a semantic model
+
+1. Open the mirrored database in Fabric.
+2. Select **Create semantic model**.
+3. Choose the tables to include.
+4. Let Fabric create the model in the same workspace, then build reports on it.
+
+### DirectQuery and Import
+
+- **DirectQuery** sends each query to the SQL analytics endpoint, so the SQL engine applies the endpoint's rules.
+- **Import** copies the data into the model on a schedule. Mirroring keeps running during an import refresh. Rules on the endpoint apply to the refresh identity only, so recreate per-viewer rules as semantic-model RLS.
+
+## Further reading
+
+- [Explore data in your mirrored database with notebooks](https://learn.microsoft.com/fabric/mirroring/explore-onelake-shortcut)
+- [Write a cross-database query](https://learn.microsoft.com/fabric/data-warehouse/query-warehouse#write-a-cross-database-query)
+- [Direct Lake overview](https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview)
+- [Integrate Direct Lake security](https://learn.microsoft.com/fabric/fundamentals/direct-lake-security-integration)
+- [OneLake access and APIs](https://learn.microsoft.com/fabric/onelake/onelake-access-api)
+- [What is the SQL analytics endpoint for a lakehouse?](https://learn.microsoft.com/fabric/data-engineering/lakehouse-sql-analytics-endpoint)
+- [Troubleshoot Fabric mirrored databases](https://learn.microsoft.com/fabric/mirroring/troubleshooting)
+
+**Contents:** [Table of Contents](../index.md) | **Previous:** [Chapter 8: Deploying Mirrored Databases with CI/CD](08%20-%20Deploying%20Mirrored%20Databases%20with%20CICD.md) | **Next:** [Chapter 10: Extended Capabilities](10%20-%20Extended%20Capabilities.md)

@@ -1,6 +1,6 @@
 # Fabric Mirroring: A Practical Guide
 
-![Front cover of Fabric Mirroring: A Practical Guide](docs/assets/cover/front-cover.png)
+![1.00](docs/assets/cover/front-cover.png)
 
 > **Start with the source.** Almost every Fabric Mirroring question begins with the same reply: *What is the source?*
 
@@ -8,79 +8,92 @@ I was one of the Product Managers who helped bring Fabric Mirroring to customers
 
 This book explains those differences without making readers assemble the story from dozens of documentation pages.
 
-It started with a couple of sources. The [source matrix](docs/appendix.md#section-1-supported-sources-and-mirroring-types) shows the current database, catalog, and related application integrations.
+It started with a couple of sources. The [source matrix](docs/appendix/source-matrix.md) shows the current database, catalog and related application integrations.
 
-The main reason for doing this book is that I get asked the same Mirroring questions over and over again. Some of that I put on my [blog](https://medium.com/@sqltidy), but some things just need a longer explanation. So the aim is this should actually save me time.
+The main reason for doing this book is that I get asked the same mirroring questions over and over again. Some of that I put on my [blog](https://medium.com/@sqltidy), but some things just need a longer explanation. So the aim is this should actually save me time.
 
-<br />
+**Independent publication.** This is my personal book. It is not produced or endorsed by Microsoft, the views are my own, and it uses only publicly available information. Where Microsoft's documentation is unclear or contradictory, I say so and tell you what to test.
 
-All three parts of this guide are now published: Concepts and architecture, Source-specific guides, and Open Mirroring.
+**Start reading:** [Contents](docs/index.md) · [Foreword](docs/foreword.md) · [What Is New in This Edition](docs/whats-new.md)
 
-<br />
+## Who this book is for
 
-**[Read the book](docs/index.md)**
+The book is for anyone who designs, sets up or runs mirrored databases in Microsoft Fabric, and for engineers who build their own publishers with Open Mirroring.
 
-## What You Will Find
+To follow the setup chapters, you need:
 
-| Part                          | Focus                                                                              | Best for                                           |
-| ----------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------- |
-| **[Concepts and architecture](docs/Part%201%20-%20Concepts%20and%20Architecture/readme.md)** | Mirroring types, replication methods, security, monitoring, APIs, CI/CD, and costs | Anyone designing or operating a mirrored database  |
-| **[Source-specific guides](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/readme.md)** | Setup, limitations, and troubleshooting for each supported source                  | Engineers implementing a particular connector      |
-| **[Open Mirroring](docs/Part%203%20-%20Open%20Mirroring/readme.md)** | Shared implementation guidance, the Microsoft Python SDK, open-source solution chapters, and source-to-project comparisons | Engineers choosing or building a replication solution |
+* a Fabric capacity (an F SKU) or a Fabric trial;
+* the Admin or Member role in a Fabric workspace;
+* access to the source, or the help of the person who administers it;
+* basic SQL.
 
-The source chapters are intentionally separate. A correct answer for Snowflake may be wrong for Cosmos DB, SQL Server, PostgreSQL, or SAP. Use the [complete table of contents](docs/index.md) to go straight to the chapter that matches your source.
+## This edition
 
-Part 2 includes practical setup walkthroughs: source-side preparation and permissions, connection and network requirements, Fabric configuration, first-data checks, and troubleshooting. Use the [setup and troubleshooting directory](docs/index.md#setup-and-troubleshooting-directory) to jump straight to either section for each source. Microsoft documentation screenshots are credited beside each image; public community reports and search-index-only leads are clearly separated from documented product requirements.
+This is the second edition. It is reorganised into 43 chapters, adds chapters on securing mirrored data, the SQL Server family and catalog federation, and corrects the facts that changed. [What Is New in This Edition](docs/whats-new.md) lists the changes and maps the old chapter numbers to the new ones.
 
-For private-network designs, use the [source-by-source VNet and on-premises gateway reference](docs/appendix.md#gateway-support-by-source) and its dated release/operations baseline. A gateway option in Power Query or Copy Job is not automatic support for the same source in native Mirroring, and connection testing can use a different path from ongoing replication.
+## How the book is organised
 
-The expanded source guides include [Google Lakehouse Runtime Catalog](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/30%20-%20Google%20Lakehouse%20Runtime%20Catalog%20Mirroring.md) and a dedicated [Dynamics 365 Business Central Mirroring chapter](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/31%20-%20Dynamics%20365%20Business%20Central%20Mirroring.md). Business Central's production-ready **Preview** uses an application-managed Open Mirroring publisher and Microsoft's Fabric Export application/service principal, not the earlier customer-registration/client-secret procedure.
+| Part                                              | What it covers                                                                                      | Best for                                              | Start with                                                                                                                                    |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Part 1: Concepts and Architecture (chapters 1–11) | Mirroring types, how data moves, security, monitoring, APIs, CI/CD and cost                         | Anyone designing or operating a mirrored database     | [Introduction to Fabric Mirroring](docs/part-1-concepts/01%20-%20Introduction%20to%20Fabric%20Mirroring.md)                                   |
+| Part 2: Source Guides (chapters 12–34)            | Setup, limits and troubleshooting for each source, grouped by family                                | Engineers implementing a particular source            | [Appendix A](docs/appendix/source-matrix.md), to find your source                                                                             |
+| Part 3: Open Mirroring (chapters 35–43)           | The landing-zone contract, reliable publishers, tools, open-source projects and choosing a solution | Engineers choosing or building a replication solution | [What Open Mirroring Is and When to Use It](docs/part-3-open-mirroring/35%20-%20What%20Open%20Mirroring%20Is%20and%20When%20to%20Use%20It.md) |
+| Appendices A and B                                | Source status, a chapter finder, the glossary and the data gateway reference                        | Quick reference                                       | [Appendix B: Data Gateway Reference](docs/appendix/gateway-reference.md) for private networks                                                 |
 
-The [Fabric HorizonDB chapter](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/32%20-%20Microsoft%20Fabric%20HorizonDB%20Mirroring.md) covers the native PostgreSQL service announced in Public Preview at Ignite 2026: automatic OneLake mirroring, read-only federation, and the separately documented reverse-ETL delivery path. It distinguishes **Azure HorizonDB GA** from **Fabric HorizonDB Preview**, including the current authentication restrictions and announcement/documentation gaps. The [18 November announcement review](docs/history.md#18-november-2026-ignite-and-30-day-announcement-review) records the dated evidence and coverage.
+Part 2 groups the sources into five families:
 
-Part 2 also covers related source-managed integrations: [Dataverse Link to Microsoft Fabric and low-latency sync](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/28%20-%20Dataverse%20Link%20to%20Microsoft%20Fabric%20and%20Low-Latency%20Sync.md) and the announced [SAP Business Data Cloud Connect](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/29%20-%20SAP%20Business%20Data%20Cloud%20Connect%20for%20Microsoft%20Fabric.md). They belong in the architectural discussion without assuming they share native database mirroring's item types, replication engine, permissions, or billing. The SAP BDC chapter records availability evidence and readiness requirements rather than claiming a released Fabric setup guide, and is separate from both Business Central and [SAP Datasphere replication through ADLS Gen2](docs/Part%202-%20Source-Specific%20Mirroring%20Guides/20%20-%20SAP.md).
+* **SQL Server family** (chapters 12–17): [The SQL Server Family: Shared Setup and Comparison](docs/part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md), [Azure SQL Database](docs/part-2-sources/13%20-%20Azure%20SQL%20Database.md), [Azure SQL Managed Instance](docs/part-2-sources/14%20-%20Azure%20SQL%20Managed%20Instance.md), [SQL Server 2016–2022](docs/part-2-sources/15%20-%20SQL%20Server%202016%E2%80%932022.md), [SQL Server 2025](docs/part-2-sources/16%20-%20SQL%20Server%202025.md) and [SQL Database in Fabric](docs/part-2-sources/17%20-%20SQL%20Database%20in%20Fabric.md).
+* **Other relational databases** (chapters 18–21): [Oracle](docs/part-2-sources/18%20-%20Oracle.md), [Azure Database for PostgreSQL](docs/part-2-sources/19%20-%20Azure%20Database%20for%20PostgreSQL.md), [Azure Database for MySQL](docs/part-2-sources/20%20-%20Azure%20Database%20for%20MySQL.md) and [Fabric HorizonDB](docs/part-2-sources/21%20-%20Fabric%20HorizonDB.md).
+* **Analytics platforms and NoSQL** (chapters 22–24): [Snowflake](docs/part-2-sources/22%20-%20Snowflake.md), [Google BigQuery](docs/part-2-sources/23%20-%20Google%20BigQuery.md) and [Azure Cosmos DB and Cosmos DB in Fabric](docs/part-2-sources/24%20-%20Azure%20Cosmos%20DB%20and%20Cosmos%20DB%20in%20Fabric.md).
+* **Catalog federation** (chapters 25–30): [Catalog Federation: Mirroring Metadata, Not Data](docs/part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md), [Azure Databricks Unity Catalog](docs/part-2-sources/26%20-%20Azure%20Databricks%20Unity%20Catalog.md), [Dremio](docs/part-2-sources/27%20-%20Dremio.md), [AWS Glue](docs/part-2-sources/28%20-%20AWS%20Glue.md), [Google Lakehouse Runtime Catalog](docs/part-2-sources/29%20-%20Google%20Lakehouse%20Runtime%20Catalog.md) and [Azure Monitor](docs/part-2-sources/30%20-%20Azure%20Monitor.md).
+* **Business applications** (chapters 31–34): [SAP via SAP Datasphere](docs/part-2-sources/31%20-%20SAP%20via%20SAP%20Datasphere.md), [SharePoint List](docs/part-2-sources/32%20-%20SharePoint%20List.md), [Dataverse Link to Fabric](docs/part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md) and [Dynamics 365 Business Central](docs/part-2-sources/34%20-%20Dynamics%20365%20Business%20Central.md).
 
-## Suggested Reading Paths
+The source chapters are intentionally separate. A correct answer for Snowflake may be wrong for Cosmos DB, SQL Server, PostgreSQL, or SAP. Every source chapter follows the same order, from an At a glance table to a Troubleshoot table of error messages, causes and fixes.
 
-* **New to Mirroring:** Start with [Chapter 1](docs/Part%201%20-%20Concepts%20and%20Architecture/01%20-%20Introduction%20to%20Fabric%20Mirroring.md), then read Chapters 2 through 5.
-* **Planning an implementation:** Read the relevant source chapter, followed by monitoring, security, and troubleshooting.
-* **Building a custom connector:** Begin with the Open Mirroring section and the current [Open Mirroring partner ecosystem](https://learn.microsoft.com/en-us/fabric/mirroring/open-mirroring-partners-ecosystem).
-* **Checking a fast-changing detail:** Follow the Microsoft Learn references in each chapter. Preview status, limits, and supported features can change.
+## Suggested reading paths
 
-## Why the Book Lives Online
+* **New to mirroring:** start with [Introduction to Fabric Mirroring](docs/part-1-concepts/01%20-%20Introduction%20to%20Fabric%20Mirroring.md), then read [Types of Mirroring in Fabric](docs/part-1-concepts/02%20-%20Types%20of%20Mirroring%20in%20Fabric.md), [How Data Moves: Push, Pull and Shortcuts](docs/part-1-concepts/03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md) and [The Anatomy of a Mirrored Database](docs/part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
+* **Planning an implementation:** find your source in [Appendix A](docs/appendix/source-matrix.md) and read its chapter. Then read [Securing Mirrored Data](docs/part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md), [Monitoring a Mirrored Database](docs/part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md) and [Cost and Capacity](docs/part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+* **Designing a private network:** plan this early. Gateway support differs by source, and a gateway that works for Power Query or Copy job may not be supported for mirroring. Check [Appendix B: Data Gateway Reference](docs/appendix/gateway-reference.md) before you design the network.
+* **Automating:** read [Automating Mirroring with the REST API](docs/part-1-concepts/07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md) and [Deploying Mirrored Databases with CI/CD](docs/part-1-concepts/08%20-%20Deploying%20Mirrored%20Databases%20with%20CICD.md).
+* **Building a custom connector:** read [What Open Mirroring Is and When to Use It](docs/part-3-open-mirroring/35%20-%20What%20Open%20Mirroring%20Is%20and%20When%20to%20Use%20It.md), [Quick Start: Your First Open Mirrored Table](docs/part-3-open-mirroring/37%20-%20Quick%20Start%20-%20Your%20First%20Open%20Mirrored%20Table.md), [The Landing-Zone Contract](docs/part-3-open-mirroring/38%20-%20The%20Landing-Zone%20Contract.md) and [Building a Reliable Publisher](docs/part-3-open-mirroring/39%20-%20Building%20a%20Reliable%20Publisher.md). Also check Microsoft's [Open Mirroring partner ecosystem](https://learn.microsoft.com/fabric/mirroring/open-mirroring-partners-ecosystem).
+* **Checking a fast-changing detail:** each source chapter's At a glance table shows its status and the date it was last verified. Follow the Microsoft Learn links in the chapter's Further reading before you go to production, because status, limits and features change.
+
+Terms such as landing zone, metadata sync and row marker are defined in the glossary in [Appendix A](docs/appendix/source-matrix.md).
+
+The Open Mirroring quick start is a new-table, one-shot smoke test, not a production or crash-safe publisher. A partial run needs a different table or an explicit rebuild plan; the reliability chapter explains the durable journal and checkpoint work a production implementation needs.
+
+## Reading on GitHub and Kindle
+
+* **On GitHub:** start at the [Contents](docs/index.md), or find your source in [Appendix A](docs/appendix/source-matrix.md). The repository also holds the editable diagrams and the [changelog](CHANGELOG.md).
+* **On Kindle:** ebook editions are prepared from a dated manuscript snapshot. Check the edition and export date: earlier Word, PDF and Kindle files do not automatically include this update. Wide tables use labelled entries for small screens, and wrapped code lines are not new commands. Use the repository for runnable files and editable diagrams.
+
+## Why the book lives online
 
 Fabric changes quickly. A printed edition can be out of date before it reaches a reader, while an online book can be corrected as the product and its documentation evolve.
 
-Keeping the book on GitHub also makes errors visible and fixable. If you find something that no longer matches the public documentation, [open an issue](https://github.com/MarkPryceMaherMSFT/Mirroring-Book/issues).
+Keeping the book on GitHub also makes errors visible and fixable. If you find something that no longer matches the public documentation, [open an issue](https://github.com/MarkPryceMaherMSFT/Mirroring-Book/issues). The [changelog](CHANGELOG.md) records the corrections.
 
-**Public-information policy:** This book uses publicly available information. Unclear, conflicting, internal, or private-preview claims are tracked separately rather than presented as product facts.
+## How this book was written (and how to help)
 
-The [book update history](docs/history.md) records documentation reviews, product-status changes, and material corrections.
+Before you go too far, you might ask: did I use AI to help write this book? Yes, I did. I am using AI to edit the book. The content and ideas are mine, because AI will make stuff up and it does not always like to be told it is wrong.
 
-<br />
+The book is built from my experience of working on Fabric Mirroring and years of helping customers. I use AI to check my edits and look for updates in the public docs. The explanations and practical models, including [How Data Moves: Push, Pull and Shortcuts](docs/part-1-concepts/03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md), reflect how I explain mirroring to customers.
 
-## AI and why you should not steal this book
+If there is an issue or you think I have got something wrong, then raise an issue. If you know a specific mirroring source really well, then feel free to lean in and help out on a chapter.
 
-Before you go too far, you might ask: did I use AI to help write this book? Yes, I did. I'm using AI to edit the book. The content and ideas are mine, because AI will make stuff up and it doesn't always like to be told it's wrong.
+So join in!
 
-The book is built from my experience of working on Fabric Mirroring and years of helping customers. I use AI to check my edits and look for updates in the public docs. The explanations and practical models, including Chapter 3, reflect how I explain mirroring to customers.
+## Contributing
 
-That is also why this book is online and free. I don't think I could sell a book if AI has helped work on it.
+* **Found a mistake?** [Open an issue](https://github.com/MarkPryceMaherMSFT/Mirroring-Book/issues). Name the chapter and section, and link the current documentation.
+* **Want to improve a chapter?** Read [CONTRIBUTING.md](CONTRIBUTING.md) for the style rules, the local checks and the sign-off for commits.
+* **Permission requests:** email <markpm@hotmail.co.uk>.
 
-<br />
-
-If there is an issue or you think I've got something wrong, then raise an issue. If you know a specific Mirroring source really well, then feel free to lean in and help out on a chapter.
-
-So don't steal, join in!
-
-## Copyright and Permissions
+## Licence and copyright
 
 © 2026 Mark Pryce-Maher. All rights reserved.
 
-No part of this publication may be reproduced, distributed, transmitted, displayed, published, or broadcast in any form or by any means, including photocopying, recording, or other electronic or mechanical methods, without the prior written permission of the author, except for brief quotations used in critical reviews and other noncommercial uses permitted by copyright law.
+No part of this publication may be reproduced, distributed, transmitted, displayed, published or broadcast in any form or by any means without the prior written permission of the author, except for brief quotations in critical reviews and other non-commercial uses permitted by copyright law.
 
-**Third-party material:** separately credited Microsoft documentation images are excluded from the book's all-rights-reserved claim. They retain their stated [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) licence under the originating documentation repository's licence, linked beside each copied figure. The [Microsoft Fabric](https://github.com/MicrosoftDocs/fabric-docs/blob/main/LICENSE) and [Power Apps](https://github.com/MicrosoftDocs/powerapps-docs/blob/main/LICENSE) documentation licences are examples, not a licence transferred to every Microsoft-hosted asset. Captions identify the source article, original image, applicable licence and any modifications. Original explanatory diagrams are identified separately and retain editable source files. Product names and trademarks remain the property of their respective owners; their inclusion does not imply endorsement.
-
-The [November 2026 illustration source-credit register](docs/assets/illustrations/sources-2026-11-10.json) provides local paths, source links, and hashes for the additional figures in Chapters 1-43. The adjacent figure captions remain the reader-facing attribution.
-
-For permission requests, contact <markpm@hotmail.co.uk>.
+Images copied from Microsoft documentation are used under the [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/) licence and are not covered by this copyright notice. Each caption names the source article, and [CREDITS.md](CREDITS.md) lists every image source and licence. Product names and trademarks remain the property of their respective owners; their inclusion does not imply endorsement.
