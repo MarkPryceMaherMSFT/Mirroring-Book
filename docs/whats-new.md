@@ -1,22 +1,22 @@
-# What Is New in This Edition
+# About the First Edition
 
-> **Purpose:** See how the second edition is organised, which facts changed, and where each old chapter went.
+> **Purpose:** See how the first edition is organised, what changed during drafting, and where to find topics from the working draft.
 
-This second edition fixes the facts that had changed and reorganises the book around how readers use it: one chapter per source, grouped by family, and one home for each topic. The full record of changes is in the [changelog](../CHANGELOG.md).
+The earlier 49-chapter version was a working draft. This first edition organises the book around how readers use it: one chapter per source, grouped by family, and one home for each topic. The full record of changes is in the [changelog](../CHANGELOG.md).
 
 ## How the book changed
 
-The book now has 43 chapters instead of 49, plus two appendices.
+The first edition has 43 chapters and two appendices.
 
-- **Part 1: Concepts and Architecture** has 11 chapters. Security has its own chapter, [Securing Mirrored Data](part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md), built from the security sections of the old anatomy and usage chapters.
+- **Part 1: Concepts and Architecture** has 11 chapters. Security has its own chapter, [Securing Mirrored Data](part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md), built from the security sections of the draft's anatomy and usage chapters.
 - **Part 2: Source Guides** is grouped into five families: the SQL Server family, other relational databases, analytics platforms and NoSQL, catalog federation, and business applications.
 - **Two new family chapters** hold what the members of a family share, so the source chapters no longer repeat it: [The SQL Server Family: Shared Setup and Comparison](part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) and [Catalog Federation: Mirroring Metadata, Not Data](part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md).
 - **Every source chapter follows one template**: At a glance, How it works, Before you start, Network, Set up, Verify, Limits and data types, Operate and Troubleshoot. In the SQL Server family, step numbers mean the same thing in every chapter.
-- **Part 3: Open Mirroring** has nine chapters instead of 17, in the order you build a publisher. The nine project chapters are now one chapter of [Open-Source Project Profiles](part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md).
+- **Part 3: Open Mirroring** has nine chapters, arranged in the order you build a publisher. The draft's nine project chapters are combined in [Open-Source Project Profiles](part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md).
 - **SAP Business Data Cloud Connect** is now a sidebar in [SAP via SAP Datasphere](part-2-sources/31%20-%20SAP%20via%20SAP%20Datasphere.md), and **Cosmos DB in Microsoft Fabric** joins [Azure Cosmos DB and Cosmos DB in Fabric](part-2-sources/24%20-%20Azure%20Cosmos%20DB%20and%20Cosmos%20DB%20in%20Fabric.md).
 - **The appendix is now two**: [Appendix A: Supported Sources, Which Chapter, and Glossary](appendix/source-matrix.md) and [Appendix B: Data Gateway Reference](appendix/gateway-reference.md).
 - **Status is stated once.** Each source chapter gives GA or Preview in its At a glance table, and Appendix A holds the status of every source.
-- **Chapter files retain numbered, descriptive titles**, and chapters link to each other by title. First-edition chapter locations are no longer in the manuscript. Use the [old-to-new chapter map](#old-to-new-chapter-map) to find where a topic moved.
+- **Chapter files have numbered, descriptive titles**, and chapters link to each other by title. Use the [chapter map](#old-to-new-chapter-map) to find a topic from the draft.
 - **The update history and image records moved** to the [changelog](../CHANGELOG.md) and the [credits](../CREDITS.md) in the repository.
 - **The text is shorter.** Research notes, dated announcement sections and repeated caveats are gone.
 
@@ -59,7 +59,7 @@ Each line names the chapter that now carries the corrected fact.
 
 ## Old to new chapter map
 
-| Old | Old title | New | New title |
+| Draft chapter | Draft title | First-edition chapter | First-edition title |
 | --- | --- | --- | --- |
 | 1 | Introduction to Fabric Mirroring | 1 | [Introduction to Fabric Mirroring](part-1-concepts/01%20-%20Introduction%20to%20Fabric%20Mirroring.md) |
 | 2 | Types of Mirroring in Fabric | 2 | [Types of Mirroring in Fabric](part-1-concepts/02%20-%20Types%20of%20Mirroring%20in%20Fabric.md) |
@@ -71,7 +71,7 @@ Each line names the chapter that now carries the corrected fact.
 | 8 | Using a Mirrored Database | 9, 5 | [Using Mirrored Data](part-1-concepts/09%20-%20Using%20Mirrored%20Data.md); security sections in [Securing Mirrored Data](part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md) |
 | 9 | Extended Capabilities | 10 | [Extended Capabilities](part-1-concepts/10%20-%20Extended%20Capabilities.md) |
 | 10 | Billing and Capacity Management | 11 | [Cost and Capacity](part-1-concepts/11%20-%20Cost%20and%20Capacity.md) |
-| New | (no old chapter) | 12 | [The SQL Server Family: Shared Setup and Comparison](part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) |
+| — | Not in the draft | 12 | [The SQL Server Family: Shared Setup and Comparison](part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) |
 | 11 | Azure SQL Database | 13 | [Azure SQL Database](part-2-sources/13%20-%20Azure%20SQL%20Database.md) |
 | 12 | Azure SQL Managed Instance | 14 | [Azure SQL Managed Instance](part-2-sources/14%20-%20Azure%20SQL%20Managed%20Instance.md) |
 | 13 | Azure Cosmos DB | 24 | [Azure Cosmos DB and Cosmos DB in Fabric](part-2-sources/24%20-%20Azure%20Cosmos%20DB%20and%20Cosmos%20DB%20in%20Fabric.md) |
@@ -87,7 +87,7 @@ Each line names the chapter that now carries the corrected fact.
 | 23 | SQL Server 2016–2022 | 15 | [SQL Server 2016–2022](part-2-sources/15%20-%20SQL%20Server%202016%E2%80%932022.md) |
 | 24 | SQL Server 2025 | 16 | [SQL Server 2025](part-2-sources/16%20-%20SQL%20Server%202025.md); the comparison section is now in [The SQL Server Family](part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) |
 | 25 | Fabric SQL Database | 17 | [SQL Database in Fabric](part-2-sources/17%20-%20SQL%20Database%20in%20Fabric.md) |
-| New | (no old chapter) | 25 | [Catalog Federation: Mirroring Metadata, Not Data](part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md) |
+| — | Not in the draft | 25 | [Catalog Federation: Mirroring Metadata, Not Data](part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md) |
 | 26 | Dremio Catalog Mirroring | 27 | [Dremio](part-2-sources/27%20-%20Dremio.md) |
 | 27 | AWS Glue Catalog Mirroring | 28 | [AWS Glue](part-2-sources/28%20-%20AWS%20Glue.md) |
 | 28 | Dataverse Link to Microsoft Fabric and Low-Latency Sync | 33 | [Dataverse Link to Fabric](part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md) |

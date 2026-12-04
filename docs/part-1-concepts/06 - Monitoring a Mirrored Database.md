@@ -8,14 +8,14 @@
 
 Replication can fail quietly: one table stalls and reports go on serving yesterday's numbers. You have four ways to see what is happening:
 
-- The mirrored database's **Monitor replication** view in the Fabric portal, for a quick look.
-- The REST API, for scripts and scheduled checks.
-- Workspace monitoring, which logs every table operation to an Eventhouse, for history and diagnosis.
-- Fabric Activator, which turns a saved KQL query into an email or Teams alert.
+* The mirrored database's **Monitor replication** view in the Fabric portal, for a quick look.
+* The REST API, for scripts and scheduled checks.
+* Workspace monitoring, which logs every table operation to an Eventhouse, for history and diagnosis.
+* Fabric Activator, which turns a saved KQL query into an email or Teams alert.
 
 Workspace monitoring and the mirrored database operation logs are in preview.
 
-![Four monitoring sources on the left (portal replication view, REST API getMirroringStatus, workspace monitoring Eventhouse, SQL analytics endpoint) with arrows to their uses on the right: current status, historical operations, Activator alerts and row-count validation](../assets/diagrams/chapter-05/diagram-01.png)
+![1.00](../assets/diagrams/chapter-05/diagram-01.png)
 
 *Figure 6.1: Monitoring options for a mirrored database and what each is for.*
 
@@ -25,41 +25,41 @@ These tools cover mirrored database items. Some integrations also have source-si
 
 Open the mirrored database. Its **Monitor replication** section (called **Replication status** in some versions of the portal) shows:
 
-- **Status**: the overall state of the mirror.
-- One row per table, each with its own **Status**.
-- **Rows replicated**: a running total of the inserts, updates and deletes applied to the table. It is not the number of rows in the table.
-- **Last completed**: when Fabric last refreshed the table from the source. An empty value means the table is not mirrored yet.
+* **Status**: the overall state of the mirror.
+* One row per table, each with its own **Status**.
+* **Rows replicated**: a running total of the inserts, updates and deletes applied to the table. It is not the number of rows in the table.
+* **Last completed**: when Fabric last refreshed the table from the source. An empty value means the table is not mirrored yet.
 
 The Fabric **Monitor** hub does not track mirrored databases, so always open the item itself.
 
-![Home page of a mirrored Azure SQL database showing Monitor replication with status Running above a table list with Name, Status, Rows replicated and Last completed columns](../assets/setup/chapter-05/mirrored-database-monitor-panel.png)
+![1.00](../assets/setup/chapter-05/mirrored-database-monitor-panel.png)
 
-*Figure 6.2: The Monitor replication view, with overall and per-table status. Image: Microsoft, from [Monitor Fabric mirrored database replication](https://learn.microsoft.com/fabric/mirroring/monitor), CC BY 4.0.*
+*Figure 6.2: The Monitor replication view, with overall and per-table status. Image: Microsoft, from* *[Monitor Fabric mirrored database replication](https://learn.microsoft.com/fabric/mirroring/monitor), CC BY 4.0.*
 
 ### Status values and what to do
 
-| Status | What it means | What to do |
-| --- | --- | --- |
-| Running | Fabric is bringing snapshot or change data into OneLake. | Nothing; watch latency too. |
-| Running with warning | Replication continues, but transient or non-fatal errors need attention. | Read the affected tables' errors in the operation logs. Act if it persists or latency grows. |
-| Stopping or Stopped | Replication is stopping or has stopped. | Find out who stopped it. For most sources, starting again triggers a full reseed. |
-| Failed | A fatal error stopped replication. | Fix the cause in the error (often permissions, source configuration or connectivity), then follow the source chapter's recovery steps. |
-| Paused | The capacity was paused and then resumed. Shown at database level only. | Open the mirror and select **Resume replication**. |
+| Status               | What it means                                                            | What to do                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Running              | Fabric is bringing snapshot or change data into OneLake.                 | Nothing; watch latency too.                                                                                                            |
+| Running with warning | Replication continues, but transient or non-fatal errors need attention. | Read the affected tables' errors in the operation logs. Act if it persists or latency grows.                                           |
+| Stopping or Stopped  | Replication is stopping or has stopped.                                  | Find out who stopped it. For most sources, starting again triggers a full reseed.                                                      |
+| Failed               | A fatal error stopped replication.                                       | Fix the cause in the error (often permissions, source configuration or connectivity), then follow the source chapter's recovery steps. |
+| Paused               | The capacity was paused and then resumed. Shown at database level only.  | Open the mirror and select **Resume replication**.                                                                                     |
 
 Backoff is not a status: it is how Fabric spaces out replication cycles when a source is quiet, and the mirror still shows **Running** (see [How Data Moves: Push, Pull and Shortcuts](03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md)). The REST API uses different values from the portal, such as `Replicating` for a healthy table, so never test API responses for portal labels.
 
 ## Status changes that are not failures
 
-**Paused after a capacity resume.** Resuming a paused capacity does not resume mirroring: select **Resume replication** and the mirror carries on from where it stopped. After a long pause Fabric may reseed from the beginning instead, because the source cannot truncate its transaction log while mirroring waits. Do not use stop and start as a shortcut: for most sources that triggers a full reseed.
+**Paused after a capacity resume.** Resuming the capacity is not proof that replication restarted. Select **Resume replication** if the mirror is paused, then check **Last completed** and a known change. The old position is usable only if the source still has the required change history. A long pause or log pressure can force a reseed. Do not use stop and start as a shortcut: for many sources that triggers a full reseed.
 
 **Dropped source tables.** If you mirror all data, dropping a source table deletes the mirrored table too. If you picked tables, the mirrored table stays and monitoring shows `The source table doesn't exist`. Removing it from the configuration deletes its data from OneLake, so check nobody still reads it. A dropped source schema stays in the SQL analytics endpoint as an empty schema.
 
 **Hard limits.** These two messages mean you have hit a limit, not a fault:
 
-| Message | Limit | What to do |
-| --- | --- | --- |
-| `The tables count might exceed the limit, there could be some tables missing.` | 1,000 tables per mirrored database | Select fewer tables or split them across mirrors. Do not drop source tables to silence it. |
-| `The replication is being throttled and expected to continue at YYYY-MM-DDTHH:MM:ss.` | 1 TB of change data per mirrored database per day | Wait for throttling to end. |
+| Message                                                                               | Limit                                             | What to do                                                                                 |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `The tables count might exceed the limit, there could be some tables missing.`        | 1,000 tables per mirrored database                | Select fewer tables or split them across mirrors. Do not drop source tables to silence it. |
+| `The replication is being throttled and expected to continue at YYYY-MM-DDTHH:MM:ss.` | 1 TB of change data per mirrored database per day | Wait for throttling to end.                                                                |
 
 ## Check status with the REST API
 
@@ -173,11 +173,11 @@ Workspace monitoring keeps the history: it writes every mirrored table operation
 
 ### Turn it on
 
-- Create a **monitoring item**, then turn on data collection, which starts off. It does not backfill earlier activity.
-- One monitoring item collects for a workspace, writing to its own Eventhouse or to another monitoring item's (which centralises several workspaces in one Azure region). You cannot change that choice later.
-- Data is kept for 30 days by default; change it under **Manage** > **Data policies** in the monitoring KQL database.
-- Contributors and above can query the logs, which can contain sensitive values. Monitoring uses capacity.
-- The current monitoring item supports workspace Private Link; legacy monitoring does not. The documentation describes temporarily disabling it for some enablement failures. That changes the network boundary: obtain the network owner's approval and a controlled change window, or escalate without weakening policy.
+* Create a **monitoring item**, then turn on data collection, which starts off. It does not backfill earlier activity.
+* One monitoring item collects for a workspace, writing to its own Eventhouse or to another monitoring item's (which centralises several workspaces in one Azure region). You cannot change that choice later.
+* Data is kept for 30 days by default; change it under **Manage** > **Data policies** in the monitoring KQL database.
+* Contributors and above can query the logs, which can contain sensitive values. Monitoring uses capacity.
+* The current monitoring item supports workspace Private Link; legacy monitoring does not. The documentation describes temporarily disabling it for some enablement failures. That changes the network boundary: obtain the network owner's approval and a controlled change window, or escalate without weakening policy.
 
 Set up monitoring before you lock down the network. With tenant-level Private Link, check which tools (such as the Capacity Metrics app) are still reachable, and keep a fallback such as the health check above.
 
@@ -185,19 +185,19 @@ Set up monitoring before you lock down the network. With tenant-level Private Li
 
 These are the columns you will use. The [operation logs reference](https://learn.microsoft.com/fabric/mirroring/monitor-logs) lists them all; seven, including `Status` and `DurationMs`, are always empty for mirroring.
 
-| Column | Type | Description |
-| --- | --- | --- |
-| `Timestamp` | datetime | When the log entry was generated (UTC). |
-| `OperationName` | string | `AddTable`, `ReplicatingSchema`, `StartSnapshotting`, `Snapshotting`, `StartReplicating`, `Replicating`, `StartReseeding`, `FailTable`, `RemoveTable` or `StopTable`. |
-| `ItemName` | string | The mirrored database name. |
-| `MirroringSourceType` | string | The source type, such as `AzureSqlDatabase`, `AzurePostgreSql` or `Snowflake`. |
-| `SourceSchemaName` | string | The source schema. |
-| `SourceTableName` | string | The source table. |
-| `ProcessedRows` | long | Rows processed by the operation. |
-| `ProcessedBytes` | long | Bytes processed by the operation. |
-| `ReplicatorBatchLatency` | long | Latency to replicate the batch, in **seconds**. |
-| `ErrorType` | string | `UserError` or `SystemError`. |
-| `ErrorMessage` | string | The error details. |
+| Column                   | Type     | Description                                                                                                                                                           |
+| ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Timestamp`              | datetime | When the log entry was generated (UTC).                                                                                                                               |
+| `OperationName`          | string   | `AddTable`, `ReplicatingSchema`, `StartSnapshotting`, `Snapshotting`, `StartReplicating`, `Replicating`, `StartReseeding`, `FailTable`, `RemoveTable` or `StopTable`. |
+| `ItemName`               | string   | The mirrored database name.                                                                                                                                           |
+| `MirroringSourceType`    | string   | The source type, such as `AzureSqlDatabase`, `AzurePostgreSql` or `Snowflake`.                                                                                        |
+| `SourceSchemaName`       | string   | The source schema.                                                                                                                                                    |
+| `SourceTableName`        | string   | The source table.                                                                                                                                                     |
+| `ProcessedRows`          | long     | Rows processed by the operation.                                                                                                                                      |
+| `ProcessedBytes`         | long     | Bytes processed by the operation.                                                                                                                                     |
+| `ReplicatorBatchLatency` | long     | Latency to replicate the batch, in **seconds**.                                                                                                                       |
+| `ErrorType`              | string   | `UserError` or `SystemError`.                                                                                                                                         |
+| `ErrorMessage`           | string   | The error details.                                                                                                                                                    |
 
 ### Queries that answer common questions
 
@@ -251,9 +251,9 @@ Microsoft publishes more [sample queries for mirrored database operations](https
 You do not need a dashboard to alert. Activator can run a saved KQL query on a schedule and act on the results:
 
 1. Write a query that returns one row per problem, such as the one below.
-1. Save it in a KQL queryset, run it, and select **Set alert**.
-1. Under **Monitor**, set how often the query runs. The default is every 5 minutes.
-1. Choose an action: an email, a Teams message to people, a group chat or a channel, or a Fabric item to run, such as a pipeline or notebook.
+2. Save it in a KQL queryset, run it, and select **Set alert**.
+3. Under **Monitor**, set how often the query runs. The default is every 5 minutes.
+4. Choose an action: an email, a Teams message to people, a group chat or a channel, or a Fabric item to run, such as a pipeline or notebook.
 
 ```kusto
 // Runs every 15 minutes, so it looks back 15 minutes
@@ -266,24 +266,31 @@ MirroredDatabaseTableExecution
 
 Design the alert around how Activator behaves:
 
-- **One alert per row, on every run.** Match the lookback window to the schedule. A one-hour lookback on a 5-minute schedule alerts 12 times for one failure.
-- **Filter on `ingestion_time()`**, as Microsoft's examples do, so delayed source timestamps do not exclude a newly ingested row. Overlapping runs and scheduling delays can still duplicate or miss notifications.
-- **Summarise** to one row per table, and define incident deduplication or a cooldown where required. A lookback filter alone does not guarantee one message per incident.
-- **Use the longest interval you can.** A query every 1 or 5 minutes keeps the monitoring Eventhouse always on, which costs capacity; it idles only after 5 minutes without queries or ingestion.
-- **Expect delays under load.** Alerts can be throttled with the capacity, even though logging continues.
+* **One alert per row, on every run.** Match the lookback window to the schedule. A one-hour lookback on a 5-minute schedule alerts 12 times for one failure.
+* **Filter on** **`ingestion_time()`**, as Microsoft's examples do, so delayed source timestamps do not exclude a newly ingested row. Overlapping runs and scheduling delays can still duplicate or miss notifications.
+* **Summarise** to one row per table, and define incident deduplication or a cooldown where required. A lookback filter alone does not guarantee one message per incident.
+* **Use the longest interval you can.** A query every 1 or 5 minutes keeps the monitoring Eventhouse always on, which costs capacity; it idles only after 5 minutes without queries or ingestion.
+* **Expect delays under load.** Alerts can be throttled with the capacity, even though logging continues.
 
 The metrics table at the end of this chapter suggests other rules. You can also [alert from a Real-Time Dashboard tile](https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-get-data-real-time-dashboard), but not from a table visual.
 
 ## When data looks late
 
-| Symptom | Where to look | Likely fix |
-| --- | --- | --- |
-| A table stays in snapshotting | The "still snapshotting" query; source CPU, I/O and locks | Large tables take time; clear source blockers. |
-| **Running with warning** and rising latency | The latency query; source load and network | Fix source load, connectivity or throttling. |
-| `FailTable` in the logs | The failed-operations query | Fix the cause in `ErrorMessage`. |
-| Rows are in OneLake but not in the SQL analytics endpoint | Endpoint metadata sync | Select **Refresh**; on new metadata sync, check `sys.dm_db_external_tables_log_status`. |
-| **Paused** after the capacity resumed | The mirror's status | Select **Resume replication**. |
-| Row counts do not match the source | **Rows replicated** counts operations, not rows | Compare counts directly (below). |
+Trace one known, committed change by key. Record times in UTC and compare equivalent read permissions. Check these boundaries in order so that you don't restart a working mirror to fix an endpoint issue:
+
+1. **Source:** confirm the commit, capture position and retention window. Use [change-feed diagnostics](../part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md#change-feed-diagnostics) on supported SQL sources, or check the source's CDC jobs, streams or publisher checkpoint instead.
+2. **Fabric replicator:** check the expected table in **Monitor replication** and correlate its **Last completed** time with workspace monitoring. A successful connection test or landing-zone upload does not prove a Delta commit.
+3. **OneLake:** use a Delta-aware Spark read or a supported Lakehouse shortcut to look for that key and value. To locate the exact table folder, copy its OneLake URL from the endpoint's table properties; see [browsing mirrored files](09%20-%20Using%20Mirrored%20Data.md#browse-the-mirrored-files).
+4. **SQL analytics endpoint:** if OneLake has the row but SQL does not, verify you're querying the right endpoint, schema and identity. Check metadata sync and refresh only the affected tables if needed. If SQL is current but a report is stale, check the semantic model's refresh or framing separately.
+
+| Symptom                                                   | Where to look                                             | Likely fix                                                                                                            |
+| --------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| A table stays in snapshotting                             | The "still snapshotting" query; source CPU, I/O and locks | Large tables take time; clear source blockers.                                                                        |
+| **Running with warning** and rising latency               | The latency query; source load and network                | Fix source load, connectivity or throttling.                                                                          |
+| `FailTable` in the logs                                   | The failed-operations query                               | Fix the cause in `ErrorMessage`.                                                                                      |
+| Rows are in OneLake but not in the SQL analytics endpoint | Endpoint metadata sync                                    | Select **Refresh** in the SQL analytics endpoint; on new metadata sync, check `sys.dm_db_external_tables_log_status`. |
+| **Paused** after the capacity resumed                     | The mirror's status                                       | Select **Resume replication**.                                                                                        |
+| Row counts do not match the source                        | **Rows replicated** counts operations, not rows           | Compare counts directly (below).                                                                                      |
 
 To confirm a table is complete, count it in the SQL analytics endpoint and compare with the source:
 
@@ -306,14 +313,14 @@ For a source behind a gateway, record the gateway version, connection ID and err
 
 ## Metrics and habits
 
-| Metric | Where to get it | Example alert |
-| --- | --- | --- |
+| Metric              | Where to get it                                      | Example alert                                                           |
+| ------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- |
 | Replication latency | `ReplicatorBatchLatency`; `lastSyncLatencyInSeconds` | Above your freshness target, or above three times the table's 7-day p95 |
-| Failed tables | `FailTable`; table status `Failed` | Any |
-| Snapshot time | Time from `StartSnapshotting` to `StartReplicating` | Track the trend; long snapshots can be normal |
-| Reseeds | `StartReseeding` (an event, not a status) | Any you did not plan |
+| Failed tables       | `FailTable`; table status `Failed`                   | Any                                                                     |
+| Snapshot time       | Time from `StartSnapshotting` to `StartReplicating`  | Track the trend; long snapshots can be normal                           |
+| Reseeds             | `StartReseeding` (an event, not a status)            | Any you did not plan                                                    |
 
-![Five-step workflow: establish a baseline of lag and throughput, set up alerting early, monitor the source too, track lag not just status, and automate responses carefully because stop and start can force a full reseed](../assets/diagrams/chapter-05/diagram-03.png)
+![1.00](../assets/diagrams/chapter-05/diagram-03.png)
 
 *Figure 6.3: Monitoring habits for production mirrors.*
 
@@ -321,12 +328,12 @@ Record a baseline of latency, throughput and snapshot time soon after go-live, a
 
 ## Further reading
 
-- [Monitor Fabric mirrored database replication](https://learn.microsoft.com/fabric/mirroring/monitor)
-- [Mirrored database operation logs](https://learn.microsoft.com/fabric/mirroring/monitor-logs)
-- [What is workspace monitoring?](https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview)
-- [Create Activator alerts from a KQL queryset](https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-alert-queryset)
-- [Get tables mirroring status (REST API reference)](https://learn.microsoft.com/rest/api/fabric/mirroreddatabase/mirroring/get-tables-mirroring-status)
-- [Troubleshoot Fabric mirrored databases](https://learn.microsoft.com/fabric/mirroring/troubleshooting)
-- [Workspace monitoring sample queries for mirrored databases](https://github.com/microsoft/fabric-samples/tree/main/workspace-monitoring/Mirrored%20database%20operations)
+* [Monitor Fabric mirrored database replication](https://learn.microsoft.com/fabric/mirroring/monitor)
+* [Mirrored database operation logs](https://learn.microsoft.com/fabric/mirroring/monitor-logs)
+* [What is workspace monitoring?](https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview)
+* [Create Activator alerts from a KQL queryset](https://learn.microsoft.com/fabric/real-time-intelligence/data-activator/activator-alert-queryset)
+* [Get tables mirroring status (REST API reference)](https://learn.microsoft.com/rest/api/fabric/mirroreddatabase/mirroring/get-tables-mirroring-status)
+* [Troubleshoot Fabric mirrored databases](https://learn.microsoft.com/fabric/mirroring/troubleshooting)
+* [Workspace monitoring sample queries for mirrored databases](https://github.com/microsoft/fabric-samples/tree/main/workspace-monitoring/Mirrored%20database%20operations)
 
 **Contents:** [Table of Contents](../index.md) | **Previous:** [Chapter 5: Securing Mirrored Data](05%20-%20Securing%20Mirrored%20Data.md) | **Next:** [Chapter 7: Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md)

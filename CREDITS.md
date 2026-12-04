@@ -26,7 +26,7 @@ Product names and trademarks remain the property of their respective owners; the
 
 ## Figure credits by chapter
 
-Each entry gives the figure, its source article, the original image, the licence and any changes. The [second-edition source register](docs/assets/illustrations/sources-2026-11-27.json) records current figure paths and hashes.
+Each entry gives the figure, its source article, the original image, the licence and any changes. The [first-edition source register](docs/assets/illustrations/sources-2026-11-27.json) records current figure paths and hashes.
 
 ### Chapter 1: [Introduction to Fabric Mirroring](docs/part-1-concepts/01%20-%20Introduction%20to%20Fabric%20Mirroring.md)
 

@@ -180,7 +180,7 @@ If the database is right but the endpoint is stale:
 1. In **Monitor replication**, check the table's status and **Last completed** time.
 1. If the table shows **NotSupported**, select its information icon for the reason (Figure 17.2), then check [Limits and data types](#limits-and-data-types).
 1. If replication is current but the endpoint is not, check `sys.dm_db_external_tables_log_status` on an endpoint using new metadata sync, and refresh its metadata as the family chapter describes.
-1. If replication has stalled, query `sys.dm_change_feed_log_scan_sessions` in the database. If it shows no progress, check `sys.dm_change_feed_errors`, then run `EXEC sp_help_change_feed;`: any table `state` other than 4 points to a problem. Record the errors and times, and contact support.
+1. If replication has stalled, query `sys.dm_change_feed_log_scan_sessions` in the database. If it shows no progress, check `sys.dm_change_feed_errors` and `EXEC sys.sp_help_change_feed;`. Exporting and reseeding can be normal; use the [snapshot phase and retry fields](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md#change-feed-diagnostics) to check progress before escalating.
 
 ![Monitor replication table list: dbo.Persons shows Running with 3 rows replicated and a last-completed time, while dbo.Person and dbo.FriendRelationship show NotSupported with their information icons highlighted](../assets/setup/chapter-25/replication-status.png)
 
@@ -229,6 +229,16 @@ Any DDL change to a mirrored table restarts a full snapshot of that table. Revie
 
 Dropping a source table drops its mirrored data from OneLake. If you chose tables manually, confirm this on a disposable table before you rely on it. Adding or removing system versioning changes whether the history table is mirrored.
 
+### Publish results from a columnstore table
+
+A clustered columnstore index (CCI) still prevents native mirroring of that table. To keep the columnstore and make selected rows available in OneLake, maintain a **separate rowstore copy in the source database**. In Fabric SQL, native mirroring publishes the rowstore copy; the refresh job does not need to upload Parquet or use Open Mirroring.
+
+1. Define a rowstore table with an explicit, supported schema and a stable, non-null key. Select only the columns approved for OneLake, and test the type conversions. Choose the copy in **Configure Replication** if you select tables explicitly.
+2. Load an initial consistent snapshot. On subsequent runs, compare the copy with a complete, validated source snapshot: update changed keys, insert new keys and delete keys genuinely absent from that snapshot. Use null-safe comparisons and apply the changes in one transaction on the **source database**, not on the SQL analytics endpoint. Do not treat a failed or partial extract as a mass deletion.
+3. Record run time, row counts, errors and the last successful source observation. Verify a known insert, update and delete in the mirror. Expect end-to-end delay to include the copy job's cadence as well as native replication, and budget for the extra storage, reads and writes.
+
+The [Fabric Toolbox CCI sample](https://github.com/microsoft/fabric-toolbox/tree/3ff8b6886a752147d2dbb2c6e08fbf6de96c9fd8/scripts/sql-Mirror-CCI-tables) illustrates the initial-copy and set-difference idea. Review it in a test database: it discovers non-replicated tables broadly, not just an approved CCI list, and its all-column `EXCEPT` comparisons and equality joins are not a keyed, null-safe replication design. Use one explicit table, check for duplicate keys and don't schedule the unmodified script in production. For SQL Server 2016–2022, the rowstore copy needs its own primary key and CDC configuration; this pattern isn't native CCI support there either.
+
 ### Pause and resume mirroring
 
 Use the SQL database APIs, not the generic mirrored database APIs:
@@ -276,7 +286,7 @@ Never delete the database to reset replication. Point-in-time restore creates a 
 | Analytical data stale after a schema change | DDL restarted the table's snapshot | Wait for the reseed in **Monitor replication** |
 | Cannot add a clustered columnstore index to an existing table | Not allowed while mirroring runs | Stop mirroring first; the table will not be mirrored |
 | Cannot create a database in a Private Link workspace | Workspace Private Link must come after the database | Create the database first, then enable Private Link |
-| `sp_help_change_feed` shows a `state` other than 4 | Change feed problem | Capture `sys.dm_change_feed_errors` output; contact support |
+| `sp_help_change_feed` stays in a non-active state without progress | Snapshot is blocked, the feed is disabled, or retries are failing | Check snapshot phase, retry count and `sys.dm_change_feed_errors`; capture evidence before escalating |
 | Replication error naming a server principal or security context | A [historical community-reported platform incident](https://community.fabric.microsoft.com/discussions/db_general_discussion/issue-fabric-sql-database-replication-error-to-one-lake/4822961); similar wording alone does not establish the cause | Capture the exact error and change-feed checks; open a support case |
 
 ## Further reading

@@ -23,6 +23,12 @@ Mirroring does not copy source row-level security, column-level security or mask
 
 To connect a client tool, use the endpoint's SQL connection string as the server name. Get Mirrored Database also returns it as `sqlEndpointProperties.connectionString`.
 
+### Recreate source views on the endpoint
+
+Mirroring SQL tables does not deploy their views, stored procedures or grants. Script the approved view definitions from the source database (`sys.views` joined to `sys.sql_modules` exposes the definitions your identity may read). Put them in source control and build the views in dependency order after the mirrored tables are visible. Use `CREATE OR ALTER VIEW` in its own batch so you can run the deployment again. Record failures by object rather than silently skipping them.
+
+Review the definitions before deploying: map source schema and database names to their endpoint names, remove or replace unsupported syntax, and check for dependencies such as tables that are not mirrored, functions or linked servers. An encrypted definition can be unavailable. Reapply and test permissions in Fabric; don't copy the source's grants or assume the view exposes the same rows under a different identity. Use the [view-only sharing pattern](05%20-%20Securing%20Mirrored%20Data.md#share-a-view-without-sharing-the-base-table) when readers should not query base tables. If you need a physical copy of a view's results, load an approved table or use a custom publisher, rather than expecting the endpoint view to do the copying.
+
 ### Long strings
 
 The SQL analytics endpoint supports `varchar(max)` up to 16 MB, but each source has its own string or JSON projection limit:
@@ -43,7 +49,7 @@ WHERE DATA_TYPE = 'varchar'
 ORDER BY CHARACTER_MAXIMUM_LENGTH;
 ```
 
-A length of -1 means `varchar(max)`; 8000 means the declared endpoint limit is 8,000 characters, not proof that any actual value was truncated. Where the source supports mirrored-table removal and resnapshotting, moving an older table to `varchar(max)` requires removing it and adding it back. Plan for the deleted replica and reload. Do not assume Fabric SQL's Configure Replication picker purges previously mirrored data; follow its source-specific procedure.
+A length of -1 means `varchar(max)`; `varchar(8000)` holds up to 8,000 bytes, not necessarily 8,000 characters in UTF-8. Compare a known long value at the source, in Spark, and at the endpoint (`DATALENGTH` reports bytes in SQL). If the value is short in OneLake, endpoint settings will not restore it. If only SQL is short, check the endpoint's projection and metadata version. Where the source supports mirrored-table removal and resnapshotting, moving an older table to `varchar(max)` requires removing it and adding it back. Plan for the deleted replica and reload. Do not assume Fabric SQL's Configure Replication picker purges previously mirrored data; follow its source-specific procedure.
 
 Through a Lakehouse shortcut, the Lakehouse's own SQL analytics endpoint applies its limits: it truncates strings at 8 KB unless it uses new metadata sync.
 
@@ -90,6 +96,24 @@ FROM dbo.Orders;
 
 Compare the same authorised rows and a consistent observation window. If Spark has a committed change that SQL cannot see, check metadata sync and refresh the endpoint. If neither path has the change, check **Monitor replication** and source capture. Different security identities or concurrent writes can also explain different counts.
 
+### Browse the mirrored files
+
+From the mirrored item's SQL analytics endpoint, open the table's **Properties** and copy its OneLake **URL**. In [Azure Storage Explorer](https://learn.microsoft.com/fabric/mirroring/explore-data-directly#access-onelake-files-with-azure-storage-explorer), sign in with the authorised account, choose **ADLS Gen2 container or directory**, use OAuth, and paste the URL. Browse `_delta_log` to investigate commits or compaction. Read rows through Delta, not by opening arbitrary Parquet files. The managed `Tables` area is read-only; a browser cannot enforce row or column filters, so protected file access can be blocked even when a permitted SQL query works.
+
+### Compare retained snapshots
+
+For mirrored Delta tables, use the table history to choose two retained versions, then read each with `spark.read.format("delta").option("versionAsOf", version).load(path)`. Version and commit times are on the OneLake side, not timestamps of the source transaction. Test that both reads work: a retained log entry is not proof the old data files still exist.
+
+For a supported SQL analytics endpoint, [T-SQL time travel](https://learn.microsoft.com/fabric/data-warehouse/time-travel) is in preview. The current documented requirement is an endpoint **created with** new metadata sync; don't infer that every migrated endpoint or shortcut supports it. Use a UTC timestamp inside the available history, at or after the table's first visible snapshot:
+
+```sql
+SELECT OrderID, TotalAmount
+FROM dbo.Orders
+OPTION (FOR TIMESTAMP AS OF '2026-12-01T10:00:00');
+```
+
+Run two statements with different timestamps: the hint applies to the whole statement, so a join cannot give different time points to its two sides. Compare the results on a stable key: missing before means insert, missing after means delete, and a changed value for a common key means update. Without a key, a set difference cannot distinguish an update from a delete plus an insert or count identical duplicates. This shows net differences, not intermediate events. Reject future dates, missing history and incompatible columns; don't silently change the time requested.
+
 ### Other Delta readers
 
 - Read through the Delta log with a Delta-aware reader. Reading the Parquet files on their own can return obsolete rows or miss changes.
@@ -133,6 +157,24 @@ WHERE
 ```
 
 Three-part names do not reach other workspaces. For a mirror in another workspace, create a shortcut in a Lakehouse in your workspace and query it through that Lakehouse. See [Write a cross-database query](https://learn.microsoft.com/fabric/data-warehouse/query-warehouse#write-a-cross-database-query).
+
+### Give consumers a separate SQL endpoint
+
+For a reporting team or a workload that needs its own compute, create a Lakehouse in its consumer workspace. Under **Tables**, add shortcuts to the approved mirrored tables. Start with individual `dbo` table shortcuts; for other eligible schemas, a [schema shortcut](https://learn.microsoft.com/fabric/data-engineering/lakehouse-schemas#bring-multiple-tables-with-schema-shortcut) can register more than one table. Refresh the consumer endpoint once the shortcuts exist, then deploy any required SQL views and procedures there. Schedule deployment of changed SQL objects separately: the shortcuts track data, not SQL definitions or grants.
+
+This is a second read surface over the **same files**, not a second mirror, a read replica with failover, or an independent backup. Both endpoints still depend on the producer data. Configure and test the actual access modes and principals at both ends, especially for OneLake-secured shortcuts. Put the consumer on separate capacity if the goal is to isolate query load, measure real concurrency and cost, and route clients to their intended endpoint. There is no automatic load balancing or scaling guarantee.
+
+### Diagnose a slow read before copying data
+
+First prove the data is current. Then compare a selective SQL query with a full scan, check [Query Insights](https://learn.microsoft.com/fabric/data-warehouse/query-insights) for run time and actual scan volume, and check capacity pressure. An authorised operator on a supported Lakehouse SQL analytics endpoint can inspect one registered table at a time:
+
+```sql
+EXEC sys.sp_get_table_health_metrics @table_name = 'dbo.Orders';
+```
+
+The [procedure](https://learn.microsoft.com/sql/relational-databases/system-stored-procedures/sp-get-table-health-metrics-transact-sql?view=fabric) reports the snapshot and checkpoint versions, file count and size distribution, deleted rows and the highest-priority anomaly. If the procedure isn't available for a particular shortcut or item type, inspect its Delta metadata with a supported reader. For an estate review, collect the results and any errors with the table name and UTC collection time. An anomaly is diagnostic only: don't run `OPTIMIZE` on the managed mirror or through a shortcut.
+
+For very large exports, benchmark a streamed SQL result against materialising only the authorised result in a separate writable Warehouse or Lakehouse and reading it with a Delta-aware client. Include the cost and time of creating, storing and cleaning up that copy. The break-even point is workload-specific; the mirrored endpoint itself is read-only.
 
 ## Power BI
 

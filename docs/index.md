@@ -2,13 +2,13 @@
 
 > **Purpose:** Find any chapter of *Fabric Mirroring: A Practical Guide* and see what it covers.
 
-The book has three parts and two appendices. Part 1 explains how mirroring works. Part 2 has a chapter for every source, grouped by family. Part 3 covers Open Mirroring, for sources that Fabric does not mirror natively.
+The first edition has 43 chapters across three parts and two appendices. Part 1 explains how mirroring works. Part 2 has a chapter for every source, grouped by family. Part 3 covers Open Mirroring, for sources that Fabric does not mirror natively.
 
 ## Before you start
 
 - [About this book](../README.md): who the book is for, how it is organised and how to read it.
 - [Foreword](foreword.md): by Wee Hyong Tok.
-- [What Is New in This Edition](whats-new.md): the main changes and corrections, and a map from old to new chapter numbers.
+- [About the First Edition](whats-new.md): what changed during drafting and where to find topics from the working draft.
 
 ## Part 1: Concepts and Architecture
 

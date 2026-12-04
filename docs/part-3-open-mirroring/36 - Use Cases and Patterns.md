@@ -106,6 +106,8 @@ Timestamp polling misses late commits with older timestamps, hard deletes and ro
 
 **Approach.** When the workbook changes in SharePoint Online or Azure Blob Storage, a Power Automate flow or Azure Logic App downloads it, and a Python Azure Function converts it to Parquet; Excel is not a landing-zone format. The publisher compares keys with the last published workbook, then publishes upserts and deletes.
 
+You can also run the entire publishing job in Fabric. Keep the workbook in a Lakehouse's **Files** area (where OneLake file explorer can expose it for editing), and schedule a Fabric pipeline to call the conversion and publisher notebook. Read a complete saved version before converting it. For a workbook with several sheets, use `pandas.ExcelFile` to enumerate them, read each approved sheet by name and map it to its own table, schema, keys and sequence. A SharePoint-hosted workbook can instead be downloaded through Microsoft Graph with the approved connection identity. In either case, publish the **converted Parquet**, not the workbook, to the mirror's landing zone. The schedule and publisher processing time are part of the freshness budget.
+
 ### Workbook conversion example
 
 This helper validates the workbook against a declared schema and writes its current rows. It needs `openpyxl`, and the cleaned column names must match the schema and `_metadata.json`.

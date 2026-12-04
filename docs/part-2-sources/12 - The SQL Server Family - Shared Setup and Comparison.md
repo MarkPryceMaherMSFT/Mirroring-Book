@@ -432,6 +432,29 @@ If the log-scan sessions show no progress, look for errors. If there are none, c
 
 Other states are normal for a short time, such as 7 during a reseed, but a table should not stay away from 4 for long. If every table shows 7, the whole database is reseeding.
 
+For a snapshot that appears stuck, record `snapshot_phase`, `snapshot_current_phase_time`, `snapshot_retry_count` and the snapshot start and end times. Compare two samples before deciding it is stuck. State 4 means the source change feed is active; it does not prove a row made it to Fabric.
+
+To collect many tables, capture the result set by column name in the authorised SQL client, keeping only the fields you need. This example takes an already authenticated source connection that implements the Python DB-API:
+
+```python
+def snapshot_state(connection):
+    fields = ("schema_name", "table_name", "state", "snapshot_phase",
+              "snapshot_current_phase_time", "snapshot_retry_count")
+    cursor = connection.cursor()
+    try:
+        cursor.execute("EXEC sys.sp_help_change_feed;")
+        columns = [column[0].lower() for column in (cursor.description or ())]
+        missing = set(fields) - set(columns)
+        if missing:
+            raise RuntimeError(f"Unexpected change-feed result: {sorted(missing)}")
+        positions = [columns.index(name) for name in fields]
+        return [dict(zip(fields, (row[i] for i in positions))) for row in cursor]
+    finally:
+        cursor.close()
+```
+
+In T-SQL, `INSERT ... EXEC` into a temporary table is also possible when its **complete** column order and types match that engine's actual result. Don't deploy a permanent diagnostics table or assume a fixed result shape across Azure SQL, Managed Instance and Fabric SQL. For instance, a column returned by one engine can be absent on another. Keep endpoint URLs, credentials and tenant details out of shared diagnostic output.
+
 To see whether the change feed keeps up, read recent log-scan sessions. `latency` is in seconds, and the row with `session_id` 0 aggregates all sessions:
 
 ```sql

@@ -140,6 +140,8 @@ You will need:
 * A source owner who can grant permissions and turn on change capture.
 * A network route between the source and Fabric. [Appendix B: Data Gateway Reference](../appendix/gateway-reference.md) shows which sources support which gateway.
 
+If the mirrored database tile is missing, first check the workspace's capacity and your role. Ask a Fabric administrator whether [Users can create Fabric items](https://learn.microsoft.com/fabric/admin/fabric-switch) applies to your security group and capacity. Then check the chosen source's region, availability and tenant switches. A missing tile and a failed connection test are different problems.
+
 Know these limits from day one:
 
 * The shared native-mirroring limits describe up to 1,000 tables and throttling above 1 TB of change data per mirrored database per day. Check your source chapter for narrower limits or a different integration contract.
@@ -162,7 +164,7 @@ Suggested reading paths:
 * **Automating:** [Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md), then [Deploying Mirrored Databases with CI/CD](08%20-%20Deploying%20Mirrored%20Databases%20with%20CICD.md).
 * **Building a custom connector:** [What Open Mirroring Is and When to Use It](../part-3-open-mirroring/35%20-%20What%20Open%20Mirroring%20Is%20and%20When%20to%20Use%20It.md), then [Quick Start: Your First Open Mirrored Table](../part-3-open-mirroring/37%20-%20Quick%20Start%20-%20Your%20First%20Open%20Mirrored%20Table.md), [The Landing-Zone Contract](../part-3-open-mirroring/38%20-%20The%20Landing-Zone%20Contract.md) and [Building a Reliable Publisher](../part-3-open-mirroring/39%20-%20Building%20a%20Reliable%20Publisher.md).
 
-For what is new, see [the changes in this edition](../whats-new.md).
+See [About the First Edition](../whats-new.md) for what changed during drafting.
 
 ## Further reading
 

@@ -37,7 +37,7 @@ Fabric creates a stream on each mirrored table and polls it. When the stream sho
 
 ![Fabric polls Snowflake streams; Snowflake writes change batches through an inline URL to a OneLake landing zone; Fabric applies them to Delta tables](../assets/diagrams/edition-2/snowflake-staging.png)
 
-*Figure 22.1: Managed tables: Fabric polls, Snowflake exports, Fabric applies the changes. Updated for the second edition. [Editable Excalidraw source](../assets/diagrams/edition-2/snowflake-staging.excalidraw). [SVG](../assets/diagrams/edition-2/snowflake-staging.svg).*
+*Figure 22.1: Managed tables: Fabric polls, Snowflake exports, Fabric applies the changes. [Editable Excalidraw source](../assets/diagrams/edition-2/snowflake-staging.excalidraw). [SVG](../assets/diagrams/edition-2/snowflake-staging.svg).*
 
 Two network paths matter. The Snowflake connection (direct or through a gateway) carries Fabric's queries. The unload to OneLake staging needs its own authorisation: an inline SAS URL by default, or a storage integration if your account blocks inline unloads. A connection that signs in can still fail at the unload, so test both.
 
@@ -346,6 +346,12 @@ After sign-off, deselect the probe and ask its owner to drop it. Deselecting del
 [Catalog Federation: Mirroring Metadata, Not Data](25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md) lists the other Iceberg virtualisation limits.
 
 ## Operate
+
+### Choose how to deliver view or dynamic-table results
+
+Use the paid [Mirroring Views capability](../part-1-concepts/10%20-%20Extended%20Capabilities.md#mirroring-views) for a supported view or materialized view when the roughly 12-hour refresh is enough. A dynamic table is **not** a supported native mirroring source. If that cadence or object coverage is not sufficient, materialise the approved result into a supported regular Snowflake table and mirror that table, or run a separately scheduled copy where the connector supports the object.
+
+For Open Mirroring, [Snowflake supports streams on eligible views and dynamic tables](https://docs.snowflake.com/en/sql-reference/sql/create-stream); check the source object's restrictions and prove that its output has stable keys. Measure the dynamic table's own refresh delay before measuring the publisher. Consume a stream into durable Snowflake staging in a committed transaction, retain the batch until verified publication, and map inserts, updates and deletes to the landing-zone contract. Don't reset or replace the stream to mark a batch processed. If the object cannot provide a reliable change set, compare complete keyed snapshots instead. See [the notebook profile](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) for recovery risks in the sample.
 
 ### Handover checklist
 

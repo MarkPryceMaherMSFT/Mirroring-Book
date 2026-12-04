@@ -30,11 +30,13 @@ Fabric provisions a landing zone and an empty SQL analytics endpoint. An item cr
 https://onelake.dfs.fabric.microsoft.com/<workspace-id>/<mirrored-database-id>/Files/LandingZone/
 ```
 
-Use this URL, not the SQL analytics endpoint or a lakehouse URL. Both GUIDs also appear in the browser's address bar.
+Use this URL, not the SQL analytics endpoint or a lakehouse URL. Both GUIDs also appear in the browser's address bar. In [OneLake URL syntax](https://learn.microsoft.com/fabric/onelake/onelake-access-api#uri-syntax), use either both GUIDs with no item-type suffix or both names with the item-type suffix; don't mix the two formats. In an ADLS SDK, the workspace is the file system and the path starts with the mirrored item. Do not prepend an Azure storage account or repeat the item segment.
 
 ![Mirrored database Home page: the toolbar has Stop replication and Upload files buttons, and the details panel shows the mirrored database ID and the Landing zone URL, each with a copy button](../assets/setup/chapter-33/microsoft-landing-zone-url.png)
 
 *Figure 37.1: The Upload files button and the Landing zone URL on the item's Home page. Image: Microsoft, from [Tutorial: Configure Microsoft Fabric open mirrored databases](https://learn.microsoft.com/fabric/mirroring/open-mirroring-tutorial), CC BY 4.0.*
+
+For an independent check, attach the copied URL to [Azure Storage Explorer](https://learn.microsoft.com/fabric/onelake/onelake-azure-storage-explorer) as an **ADLS Gen2 container or directory** with OAuth. In the **open** mirror, browse the publisher's schema and table folders and check the assigned file name and `_metadata.json`. Fabric can clean up processed files: an absent file alone doesn't tell you whether it never arrived or has already been processed. Check **Replication status** and then query the Delta or SQL table. Use Storage Explorer to inspect, not to repair the mirror by deleting files.
 
 ## Step 2: Run the no-code smoke test
 

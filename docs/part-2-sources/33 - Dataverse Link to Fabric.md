@@ -31,7 +31,7 @@ Link to Fabric is application-managed (see [Types of Mirroring in Fabric](../par
 
 ![Dataverse tables flow through low-latency sync into a Dataverse-managed Delta Parquet replica, which shortcuts expose in a Fabric lakehouse for SQL, Spark and Power BI.](../assets/diagrams/edition-2/dataverse-link.png)
 
-*Figure 33.1: Dataverse manages the replica; Fabric reads it through shortcuts. Updated for the second edition. [Editable Excalidraw source](../assets/diagrams/edition-2/dataverse-link.excalidraw). [SVG](../assets/diagrams/edition-2/dataverse-link.svg).*
+*Figure 33.1: Dataverse manages the replica; Fabric reads it through shortcuts. [Editable Excalidraw source](../assets/diagrams/edition-2/dataverse-link.excalidraw). [SVG](../assets/diagrams/edition-2/dataverse-link.svg).*
 
 You manage the link from **Link data → Fabric Links** in Power Apps. Fabric has no mirrored database item, landing zone or start/stop for it, and the Fabric Mirroring free storage allowance does not apply. Business Central uses a different integration: see [Dynamics 365 Business Central](34%20-%20Dynamics%20365%20Business%20Central.md).
 

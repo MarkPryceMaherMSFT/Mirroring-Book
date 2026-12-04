@@ -10,15 +10,15 @@ This book explains those differences without making readers assemble the story f
 
 It started with a couple of sources. The [source matrix](docs/appendix/source-matrix.md) shows the current database, catalog and related application integrations.
 
-The main reason for doing this book is that I get asked the same mirroring questions over and over again. Some of that I put on my [blog](https://medium.com/@sqltidy), but some things just need a longer explanation. So the aim is this should actually save me time.
+The main reason for doing this book is that I get asked the same mirroring questions over and over again. Some of them need a longer explanation than I can give in a conversation. So the aim is this should actually save me time.
 
 **Independent publication.** This is my personal book. It is not produced or endorsed by Microsoft, the views are my own, and it uses only publicly available information. Where Microsoft's documentation is unclear or contradictory, I say so and tell you what to test.
 
-**Start reading:** [Contents](docs/index.md) · [Foreword](docs/foreword.md) · [What Is New in This Edition](docs/whats-new.md)
+**Start reading:** [Contents](docs/index.md) · [Foreword](docs/foreword.md) · [About the First Edition](docs/whats-new.md)
 
 ## Who this book is for
 
-The book is for anyone who designs, sets up or runs mirrored databases in Microsoft Fabric, and for engineers who build their own publishers with Open Mirroring.
+The book is for anyone who designs or wants to set up or run mirrored databases in Microsoft Fabric, and for engineers who build their own publishers with Open Mirroring.
 
 To follow the setup chapters, you need:
 
@@ -29,7 +29,7 @@ To follow the setup chapters, you need:
 
 ## This edition
 
-This is the second edition. It is reorganised into 43 chapters, adds chapters on securing mirrored data, the SQL Server family and catalog federation, and corrects the facts that changed. [What Is New in This Edition](docs/whats-new.md) lists the changes and maps the old chapter numbers to the new ones.
+This is the **first edition** of *Fabric Mirroring: A Practical Guide*. It has 43 chapters and two appendices, with dedicated chapters on securing mirrored data, the SQL Server family and catalog federation. The earlier 49-chapter version was a working draft. [About the First Edition](docs/whats-new.md) explains what changed during drafting and maps draft chapter numbers to this edition.
 
 ## How the book is organised
 
@@ -66,7 +66,7 @@ The Open Mirroring quick start is a new-table, one-shot smoke test, not a produc
 ## Reading on GitHub and Kindle
 
 * **On GitHub:** start at the [Contents](docs/index.md), or find your source in [Appendix A](docs/appendix/source-matrix.md). The repository also holds the editable diagrams and the [changelog](CHANGELOG.md).
-* **On Kindle:** ebook editions are prepared from a dated manuscript snapshot. Check the edition and export date: earlier Word, PDF and Kindle files do not automatically include this update. Wide tables use labelled entries for small screens, and wrapped code lines are not new commands. Use the repository for runnable files and editable diagrams.
+* **On Kindle:** ebook files are prepared from a dated manuscript snapshot. Check the export date: earlier Word, PDF and Kindle files do not automatically include later manuscript updates. Wide tables use labelled entries for small screens, and wrapped code lines are not new commands. Use the repository for runnable files and editable diagrams.
 
 ## Why the book lives online
 
@@ -76,9 +76,9 @@ Keeping the book on GitHub also makes errors visible and fixable. If you find so
 
 ## How this book was written (and how to help)
 
-Before you go too far, you might ask: did I use AI to help write this book? Yes, I did. I am using AI to edit the book. The content and ideas are mine, because AI will make stuff up and it does not always like to be told it is wrong.
+Before you go too far, you might ask: "Did he use AI to help write this book? " - Yes, I did. I am using AI to edit the book. The content and ideas are mine, because AI will make stuff up and it does not always like to be told it is wrong.
 
-The book is built from my experience of working on Fabric Mirroring and years of helping customers. I use AI to check my edits and look for updates in the public docs. The explanations and practical models, including [How Data Moves: Push, Pull and Shortcuts](docs/part-1-concepts/03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md), reflect how I explain mirroring to customers.
+The book is built from my experience of working on Fabric Mirroring over the last 3 years and years of helping customers. I use AI to check my edits and look for updates in the public docs. The explanations and practical models, including [How Data Moves: Push, Pull and Shortcuts](docs/part-1-concepts/03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md), reflect how I explain mirroring to customers.
 
 If there is an issue or you think I have got something wrong, then raise an issue. If you know a specific mirroring source really well, then feel free to lean in and help out on a chapter.
 

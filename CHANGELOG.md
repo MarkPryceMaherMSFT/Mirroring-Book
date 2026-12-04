@@ -4,15 +4,21 @@ This page records documentation reviews, product-status changes, and material co
 
 Microsoft Learn remains the authoritative source for current product availability, limits, and licensing.
 
-Entries before the second edition use the chapter numbers of their time; their links lead to the current chapter files. [What Is New in This Edition](docs/whats-new.md) maps the old chapter numbers to the new ones.
+Entries from the drafting period use the chapter numbers of their time; their links lead to the current chapter files. [About the First Edition](docs/whats-new.md) maps draft chapter numbers to the first edition.
+
+## 4 December 2026 (Practical Mirroring Guidance)
+
+- Added [endpoint and workspace MD Sync assessment](docs/part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md#assess-one-endpoint-or-a-workspace), targeted refresh with per-table results, and a trace from the source commit to the SQL or Power BI consumer.
+- Expanded [view-only sharing](docs/part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md#share-a-view-without-sharing-the-base-table), Delta history and time travel, and the distinction between change feeds and comparisons of two retained snapshots.
+- Added the [rowstore copy pattern for columnstore tables](docs/part-2-sources/17%20-%20SQL%20Database%20in%20Fabric.md#publish-results-from-a-columnstore-table) and expanded the Snowflake, SharePoint, workbook, Synapse and landing-zone examples.
 
 ## 30 November 2026 (Foreword and Manuscript Cleanup)
 
-Added [Wee Hyong Tok's foreword](docs/foreword.md) to the second-edition front matter. Removed the first-edition forwarding pages and unused artwork from the manuscript; the [old-to-new chapter map](docs/whats-new.md#old-to-new-chapter-map) still shows where each topic moved.
+Added [Wee Hyong Tok's foreword](docs/foreword.md) to the first edition. Removed forwarding pages for draft chapter paths and unused draft artwork; the [chapter map](docs/whats-new.md#old-to-new-chapter-map) shows where each topic moved.
 
-## 27 November 2026 (Second Edition)
+## 27 November 2026 (First Edition Preparation)
 
-Integrated the supplied second-edition manuscript locally. The book is restructured from 49 chapters into 43 plus two appendices, with current documentation corrections, source-family chapters and consolidated Open Mirroring guidance. Research notes and repeated caveats were removed from the reading text. This entry records manuscript preparation, not a GitHub or Amazon publication or regenerated ebook/PDF. [What Is New in This Edition](docs/whats-new.md) lists the corrections and maps every old chapter to its new home.
+Reworked the 49-chapter working draft into the first edition's 43 chapters and two appendices, with documentation corrections, source-family chapters and consolidated Open Mirroring guidance. Removed research notes and repeated caveats from the reading text. [About the First Edition](docs/whats-new.md) lists the corrections and maps draft chapters to the first edition.
 
 ### Structure
 
@@ -44,7 +50,7 @@ The full list is under [Corrections](docs/whats-new.md#corrections). The main on
 - Shared scripts are in the repository under `samples/`.
 - Original high-quality illustrations, editable sources and the exact author-provided retention screenshot are preserved; reconstructed image paths were reconciled to their proper sources.
 - Five original diagrams were revised for current Dataverse migration, Business Central version/field eligibility, and Snowflake staging/recovery guidance. The source register records their origins.
-- Author-confirmation prompts and the unwritten foreword remain outside the reader edition.
+- Author-confirmation prompts and the placeholder foreword were left out. The signed foreword was added on 30 November.
 
 ## 25 November 2026 (Delta Retention Screenshot)
 
@@ -52,7 +58,7 @@ Added the author-provided Fabric settings screenshot to [Delta Table Retention a
 
 ## 18 November 2026 (Public Documentation Contract Review)
 
-Reviewed the [Mirroring documentation](https://learn.microsoft.com/fabric/mirroring/) after the Ignite announcement sweep, comparing implementation guidance with the **current 49-chapter draft**, not replacing that draft with an older committed edition. This review distinguishes an actual changed requirement from a previously documented behaviour, an editorial update timestamp, and a release announcement. It does not imply a live source/Fabric deployment.
+Reviewed the [Mirroring documentation](https://learn.microsoft.com/fabric/mirroring/) after the Ignite announcement sweep, comparing implementation guidance with the **then-current 49-chapter draft**. This review distinguishes an actual changed requirement from a previously documented behaviour, an editorial update timestamp, and a release announcement. It does not imply a live source/Fabric deployment.
 
 ### Shared Implementation and Operational Findings
 

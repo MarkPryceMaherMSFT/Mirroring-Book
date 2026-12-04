@@ -26,7 +26,7 @@ Business Central is an application-managed Open Mirroring publisher. Fabric prov
 
 ![Business Central's replication service exports selected companies and tables to an open mirrored database's landing zone; Fabric applies the changes to Delta tables that the SQL analytics endpoint, Spark and Power BI read.](../assets/diagrams/edition-2/business-central-publisher.png)
 
-*Figure 34.1: Business Central publishes; Fabric's Open Mirroring engine applies the changes. Updated for the second edition. [Editable Excalidraw source](../assets/diagrams/edition-2/business-central-publisher.excalidraw). [SVG](../assets/diagrams/edition-2/business-central-publisher.svg).*
+*Figure 34.1: Business Central publishes; Fabric's Open Mirroring engine applies the changes. [Editable Excalidraw source](../assets/diagrams/edition-2/business-central-publisher.excalidraw). [SVG](../assets/diagrams/edition-2/business-central-publisher.svg).*
 
 - Business Central is not in Fabric's source list: create the open mirrored database first, then point Business Central at it.
 - Exports are platform operations, not API reads of your tables. Your own calls to the extension's APIs still count against API limits.
@@ -112,7 +112,7 @@ On **Microsoft Fabric Mirroring Setup (Preview)**, select **Refresh page** until
 
 ![Six numbered checkpoints: prepare an empty open mirrored database; approve companies and tables; connect and wait for Setup Complete; start synchronisation; Fabric builds Delta tables; accept the result with key, company and reader checks.](../assets/diagrams/edition-2/business-central-acceptance.png)
 
-*Figure 34.2: Finish, Setup Complete, Export Enabled and a current table are different checkpoints. Editable source: [Excalidraw](../assets/diagrams/edition-2/business-central-acceptance.excalidraw). Updated for the second edition. [SVG](../assets/diagrams/edition-2/business-central-acceptance.svg).*
+*Figure 34.2: Finish, Setup Complete, Export Enabled and a current table are different checkpoints. Editable source: [Excalidraw](../assets/diagrams/edition-2/business-central-acceptance.excalidraw). [SVG](../assets/diagrams/edition-2/business-central-acceptance.svg).*
 
 1. On the setup page, check the destination, namespaces and **Setup Complete**. **Export Enabled** does not mean any table is current, and **Test connection** only checks Fabric API access.
 2. Open **Monitoring → Fabric Synchronization Overview**, select the first run and then **Details**. Check the counts for each company and table, and select **Show rows with no changes**, because rows with errors can have zero counts.

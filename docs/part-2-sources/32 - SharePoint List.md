@@ -171,6 +171,12 @@ Microsoft publishes no schema-change behaviour for this source, so try each chan
 
 Watch **Mirroring Status** for table errors ([Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). Replication compute is free, and mirroring storage is free up to 1 TB per capacity unit, an allowance that shrinks if you scale down. Library shortcuts add no second copy. While a capacity is paused, replication stops but storage is still billed ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Before sharing, review permissions on the item, endpoint and shortcuts ([Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md)).
 
+### Publish only selected list fields with Open Mirroring
+
+Use the native connector first. If you need a custom projection before data reaches OneLake, a publisher can read one approved list with [Microsoft Graph](https://learn.microsoft.com/graph/api/listitem-list?view=graph-rest-1.0), select its fields and send the shaped rows to an open mirrored database. For example, request the internal names `Title` and `Quantity` with `GET /sites/{site-id}/lists/{list-id}/items?$expand=fields($select=Title,Quantity)`. Use the item `id` as the key within a single list, and add list identity when combining lists. Display labels and row positions are not stable keys.
+
+Follow every `@odata.nextLink` before treating the response as a complete snapshot. Include field-type conversion, handle throttling and recheck the read identity's access before emitting deletes: a missing item can mean an incomplete read or changed permissions. Test one insert, update and deletion on a disposable list. Use the [publisher patterns](../part-3-open-mirroring/36%20-%20Use%20Cases%20and%20Patterns.md) and [notebook limitations](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) rather than assuming this custom path inherits native SharePoint replication, security or freshness guarantees.
+
 ## Troubleshoot
 
 | Symptom or error text | Cause | Fix |
