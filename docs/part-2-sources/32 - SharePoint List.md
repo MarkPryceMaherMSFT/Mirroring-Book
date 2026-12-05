@@ -12,13 +12,15 @@ SharePoint lists hold the structured data that teams run their work on: trackers
 
 | Item | Detail |
 | --- | --- |
-| Status | GA (since September 2026) |
+| Status | [GA since September 2026](https://learn.microsoft.com/fabric/fundamentals/whats-new#generally-available-features) |
 | Mirroring type | Database mirroring (+ document-library shortcuts) |
 | How data moves | Fabric reads the site through a SharePoint Online list connection; list rows are replicated, libraries are shortcuts |
 | Gateway | Not needed: SharePoint Online is a cloud source |
 | Publishing identity | Not applicable: the connection signs in with an organisational account |
 | Key limits | SharePoint Online only; SharePoint permissions are not carried into Fabric; no published column-type mapping |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
+
+Microsoft's [release notes](https://learn.microsoft.com/fabric/fundamentals/whats-new#generally-available-features) record the GA release. The [Mirroring overview](https://learn.microsoft.com/fabric/mirroring/overview#types-of-mirroring) still labels SharePoint List as preview.
 
 ## How it works
 
@@ -36,6 +38,7 @@ The mirror has a read-only SQL analytics endpoint, and you can build Direct Lake
 ### When to use something else
 
 - **To schedule or reshape the data:** use Dataflow Gen2, a pipeline or a Copy job with the [SharePoint connection](https://learn.microsoft.com/fabric/data-factory/connector-sharepoint-online-list).
+- **To read document files without mirroring list rows:** use a [standalone OneLake shortcut to SharePoint](https://learn.microsoft.com/fabric/onelake/shortcuts/create-onedrive-sharepoint-shortcut). Its supported credentials and limitations are documented separately from native list mirroring.
 - **To own the extraction code:** the Fabric Toolbox SharePoint notebooks and the GenericMirroring SharePoint adapter publish lists through Open Mirroring. They are proof-of-concept code; see [Open-Source Project Profiles](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md).
 
 ## Before you start
@@ -61,13 +64,13 @@ No source changes are needed: no versioning, agent, threshold change or app regi
 
 ### Choose the connection identity
 
-Plan on an organisational account, as Microsoft's tutorial does, and agree who reauthenticates it when its password or Conditional Access policy changes. The SharePoint connection also supports workspace identity. Microsoft lists workspace-identity connections only for shortcuts, pipelines, semantic models and Dataflows Gen2, so test it on a non-production mirror first.
+Use the organisational-account sign-in shown in the [mirroring tutorial](https://learn.microsoft.com/fabric/mirroring/sharepoint-list-tutorial) and agree who reauthenticates it when its password or Conditional Access policy changes. Workspace identity is documented for [SharePoint Copy and Dataflow Gen2 connections](https://learn.microsoft.com/fabric/data-factory/connector-sharepoint-online-list) and for standalone shortcuts, which also document certificate-based service principals. That does not establish support for either identity in the native mirrored item.
 
 ## Network
 
 - **Gateway:** none. The item connects to SharePoint Online only and has no gateway field; the SharePoint connector's gateway options apply to Dataflow Gen2, pipelines and Copy jobs.
-- **Inbound:** [tenant-level](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) Private Link both support SharePoint List mirrored items.
-- **Outbound:** with [workspace outbound access protection](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases), allow the SharePoint site through a data connection rule.
+- **Inbound:** [tenant-level](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) Private Link both support SharePoint List mirrored items. This governs access to Fabric, not the route to SharePoint Online.
+- **Outbound:** with [workspace outbound access protection](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases), allow the SharePoint connection through a data connection rule. If you also use library shortcuts, [check the shortcut connection rules](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-onelake#allowing-requests-to-external-locations) and test file access separately.
 
 ## Set up
 
@@ -98,7 +101,7 @@ Plan on an organisational account, as Microsoft's tutorial does, and agree who r
 
 ### Step 3: Choose lists and start
 
-1. Choose the lists and libraries from your inventory. Do not assume that every list or library on the site is in scope.
+1. Review the lists and libraries the connection can see against your inventory. Do not assume that every list or library on the site is in scope.
 2. Name the mirrored database and create it. Fabric opens the **Mirroring Status** page.
 3. Check that each expected table appears, and watch its status until the first snapshot completes.
 
@@ -151,7 +154,7 @@ Sign off only when the expected tables and changes are visible, every error is u
 | Source | SharePoint Online lists and libraries only |
 | Libraries | Shortcuts, not copies. Supported content can surface as Delta tables; Microsoft does not list which file types qualify |
 | Column types | No published mapping; test every column type you depend on, especially Person or Group, lookup and managed metadata |
-| Size | Fabric's general limits: up to 1,000 tables per mirrored database; throttling above 1 TB of change data a day |
+| Size | [Fabric's general mirroring limits](https://learn.microsoft.com/fabric/mirroring/troubleshooting#limits-error-messages): up to 1,000 tables per mirrored database; throttling above 1 TB of change data a day |
 
 ## Operate
 
@@ -169,13 +172,13 @@ Microsoft publishes no schema-change behaviour for this source, so try each chan
 
 ### Monitor cost and access
 
-Watch **Mirroring Status** for table errors ([Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). Replication compute is free, and mirroring storage is free up to 1 TB per capacity unit, an allowance that shrinks if you scale down. Library shortcuts add no second copy. While a capacity is paused, replication stops but storage is still billed ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Before sharing, review permissions on the item, endpoint and shortcuts ([Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md)).
+Watch **Mirroring Status** for table errors ([Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to 1 TB per capacity unit. The allowance shrinks if you scale down. Library shortcuts add no second copy. While a capacity is paused, replication stops but storage is still billed ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Before sharing, review permissions on the item, endpoint and shortcuts ([Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md)).
 
 ### Publish only selected list fields with Open Mirroring
 
-Use the native connector first. If you need a custom projection before data reaches OneLake, a publisher can read one approved list with [Microsoft Graph](https://learn.microsoft.com/graph/api/listitem-list?view=graph-rest-1.0), select its fields and send the shaped rows to an open mirrored database. For example, request the internal names `Title` and `Quantity` with `GET /sites/{site-id}/lists/{list-id}/items?$expand=fields($select=Title,Quantity)`. Use the item `id` as the key within a single list, and add list identity when combining lists. Display labels and row positions are not stable keys.
+Use the native connector first. If you need a custom projection before data reaches OneLake, a publisher can read one approved list with [Microsoft Graph](https://learn.microsoft.com/graph/api/listitem-list?view=graph-rest-1.0), select its fields and send the shaped rows to an open mirrored database. For example, request the internal names `Title` and `Quantity` with `GET /sites/{site-id}/lists/{list-id}/items?expand=fields(select=Title,Quantity)`. This returns fields, not document contents, and projection does not restrict the identity's permissions. For a publisher limited to one list, review Graph's [selected scopes and explicit read grants](https://learn.microsoft.com/graph/permissions-selected-overview); verify that the scoped identity can read the approved list and not other lists.
 
-Follow every `@odata.nextLink` before treating the response as a complete snapshot. Include field-type conversion, handle throttling and recheck the read identity's access before emitting deletes: a missing item can mean an incomplete read or changed permissions. Test one insert, update and deletion on a disposable list. Use the [publisher patterns](../part-3-open-mirroring/36%20-%20Use%20Cases%20and%20Patterns.md) and [notebook limitations](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) rather than assuming this custom path inherits native SharePoint replication, security or freshness guarantees.
+Use the item `id` as the merge key within a single list, and include the list identity when combining lists. Follow every `@odata.nextLink` to finish enumeration; a paged read is not a point-in-time snapshot. Convert field types, handle throttling and base deletes on a confirmed change, such as a `deleted` marker from [list item delta](https://learn.microsoft.com/graph/api/listitem-delta?view=graph-rest-1.0), not absence from a scan that might be incomplete or run under changed permissions. Test inserts, updates and deletes on a disposable list. Use the [publisher patterns](../part-3-open-mirroring/36%20-%20Use%20Cases%20and%20Patterns.md) and [notebook limitations](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) rather than assuming this custom path inherits native SharePoint replication, security or freshness guarantees.
 
 ## Troubleshoot
 

@@ -271,7 +271,7 @@ ALTER RESOURCE GOVERNOR RECONFIGURE;
 - **Schema changes:** DDL reseeds the table, so change large tables at quiet times.
 - **Passwords:** rotate the login's password on every replica, then update the connection.
 - **Identity:** every instance on the machine shares the primary managed identity. Clearing and re-selecting **Use a primary managed identity** is the repair for the first error in [Troubleshoot](#troubleshoot); it changes the instance setting, not the Arc machine's identity. Do not toggle it for anything else.
-- **Cost:** you pay for the gateway host, or the capacity a VNet data gateway uses. Replication compute is free, and storage is free up to the capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)).
+- **Cost:** you pay for the gateway host, or the capacity a VNet data gateway uses. On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)).
 - **Retirement:** delete the mirror in Fabric. If the workspace was deleted while mirroring was active, run `EXEC sp_change_feed_disable_db;` in the source database.
 
 ## Troubleshoot

@@ -10,7 +10,7 @@ Fabric Mirroring makes data from systems you already run available in OneLake, t
 
 Mirroring comes in three types. **Database mirroring** copies a source's tables into Delta tables in OneLake and keeps them up to date. **Metadata mirroring** copies only the catalog and reads the data where it lives, through shortcuts. **Open Mirroring** lets your own code, or a partner's, deliver changes for Fabric to apply. [Types of Mirroring in Fabric](02%20-%20Types%20of%20Mirroring%20in%20Fabric.md) explains each type and lists every source.
 
-You will also meet two application-managed integrations built on Open Mirroring, Dataverse Link to Fabric and Dynamics 365 Business Central mirroring. The application manages the copy, so you set them up in the application, not in Fabric.
+Two application-managed integrations take different routes. Dataverse Link to Fabric exposes a Dataverse-managed Delta replica through lakehouse shortcuts. Dynamics 365 Business Central publishes its selected tables to an open mirrored database. Set up publishing in the source application and configure reader access separately in Fabric.
 
 > I avoid treating "near real-time" as a latency promise. The useful question is how fresh the data needs to be for your workload, and whether your chosen source and query path can meet that requirement.
 
@@ -55,11 +55,11 @@ Before mirroring, getting operational data into an analytics platform usually me
 * Different tools produce different storage layouts and metadata conventions.
 * Analysts need separate access paths to the same data.
 
-Database mirroring keeps a managed Delta replica in OneLake that every Fabric workload can read. An engineer can explore it with Spark, and an analyst can query it through the SQL analytics endpoint. A report author can build a Power BI model over the same replica. You still need transformation pipelines, source administration, monitoring and an access design.
+Database mirroring keeps a managed Delta replica in OneLake that supported Fabric workloads can share. An engineer can explore it with Spark, and an analyst can query it through the SQL analytics endpoint. A report author can build a Power BI model over the same replica. You still need to plan any transformations, source administration, monitoring and access.
 
 ### Mirroring compared with custom ingestion
 
-This comparison is for database mirroring.
+This comparison is for database mirroring on provisioned Fabric capacity.
 
 | Feature        | Fabric Mirroring                                                                              | Traditional ETL                                        |
 | -------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
@@ -72,18 +72,20 @@ This comparison is for database mirroring.
 
 ## What mirroring costs
 
-For database mirroring and Open Mirroring, the cost model is simple:
+On provisioned Fabric capacity (F2 or higher), database mirroring and Open Mirroring generally have the following costs:
 
 * **Replication is free.** The background compute that copies data into OneLake does not consume your capacity units (CUs).
 * **Storage is free up to a limit.** Each CU you buy comes with 1 TB of free mirrored storage. The allowance belongs to the capacity, not to the mirror: an F64 gives you 64 TB for all its mirrored databases combined.
 * **Using the data is charged.** SQL, Spark and Power BI queries are charged at regular rates, and direct OneLake requests for mirrored data consume CUs.
 * **Extras and other systems have their own bills.** The optional extended capabilities, Delta change data feed and mirrored views, are charged. Your source, network and gateway have their own costs.
 
-Metadata mirroring does not copy data, so the free allowance does not apply: the data stays in, and is billed by, the source's storage.
+**F0 is different.** On zero-provisioned F0 capacity (Preview), [Microsoft bills core mirroring compute and mirrored storage](https://learn.microsoft.com/fabric/enterprise/on-demand-billing-meters-multipliers#mirroring-on-f0), even without extended capabilities. The provisioned storage allowance does not apply.
+
+Metadata mirroring does not copy data, so the mirrored-storage allowance does not apply. Queries still incur compute and any applicable storage-access charges.
 
 ### Watch for the paused-capacity traps
 
-* **A paused capacity still pays for storage.** While the capacity is paused, all mirrored storage is billed, not just the part above the allowance.
+* **Included replica storage becomes billable during a pause.** For replicas covered by the provisioned-capacity allowance, storage is billed from the first byte while the capacity is paused.
 * **A paused capacity does not replicate.** Mirroring needs a running capacity, and nothing replicates while it is paused or deleted. After you resume the capacity, check each mirror and resume replication if it is still paused. A long pause can force a full reseed.
 * **Scaling down shrinks the allowance.** Moving from F64 to F32 halves the free storage, and anything above the new limit is billed.
 
@@ -120,7 +122,7 @@ The full glossary is in [Appendix A: Supported Sources, Which Chapter, and Gloss
 
 ### A first mirror in five steps
 
-Every database mirror has the same shape. [Azure SQL Database](../part-2-sources/13%20-%20Azure%20SQL%20Database.md) walks through it in full.
+These are the usual steps for an external database mirror. [Azure SQL Database](../part-2-sources/13%20-%20Azure%20SQL%20Database.md) walks through them in full.
 
 1. In a Fabric workspace, create a mirrored database and connect it to your source.
 2. Choose what to mirror: all supported tables, or a selection.

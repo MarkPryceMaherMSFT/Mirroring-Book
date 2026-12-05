@@ -6,12 +6,12 @@
 
 **Part index:** [Chapters in Part 1](readme.md)
 
-Core mirroring copies tables into OneLake at no compute cost. Two optional extended capabilities build on it, and both are generally available:
+On provisioned Fabric capacity (F2 or higher), core mirroring copies tables into OneLake without a replication compute charge. Two optional extended capabilities build on it, and both are generally available:
 
 * **Delta change data feed (CDF)** records row-level inserts, updates and deletes, so downstream jobs process only what changed.
 * **Mirroring Views** copies the results of selected Snowflake views into OneLake.
 
-Replication stays free, but both capabilities bill for the extra processing they do (see [Billing](#billing)). Snowflake security-role replication, announced in preview, has no published setup guide yet, so keep managing Fabric access yourself (see [Snowflake](../part-2-sources/22%20-%20Snowflake.md)).
+Both capabilities bill for processing (see [Billing](#billing)). On F0, [core mirroring compute and storage are also billed](https://learn.microsoft.com/fabric/enterprise/on-demand-billing-meters-multipliers#mirroring-on-f0). Snowflake security-role replication is a separate Preview announcement. Follow [Snowflake](../part-2-sources/22%20-%20Snowflake.md) for the support boundary, and keep managing Fabric access unless you have a supported setup.
 
 ## Delta change data feed
 
@@ -25,7 +25,7 @@ Use CDF for incremental ETL, event-driven processing and slowly changing dimensi
 
 ### Turn on CDF
 
-You need an F2 or larger capacity (or a Fabric trial) and a Lakehouse, in the same or another workspace, to query the changes.
+The [CDF setup guide](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-delta-change-data-feed#prerequisites) lists F2 or higher, or a Fabric trial. For querying, use a lakehouse in the same or another workspace. The F0 billing rules are not a statement of feature availability on F0.
 
 1. Open the mirrored database.
 2. Select the gear icon to open its settings.
@@ -123,17 +123,17 @@ For a different schedule, use a separate Copy job where its source supports the 
 
 Billing follows the incremental-copy model of Copy job. You pay for the replication work actually done, metered per second, and parallel jobs each count. Measure the real figure in the Capacity Metrics app under **Mirror Replication Premium**, filtered to the mirrored database.
 
-Microsoft's [change data feed pricing example](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-billing-example-delta-change-data-feed) uses a hypothetical $0.18 per CU-hour. An Azure SQL mirror with 20 CDF tables used 40 CU-hours ($7.20) to process 100 GB of existing data, then 0.5 CU-hours ($0.09) an hour for about 10,000 row changes an hour: about 400 CU-hours, or $72, in a 30-day month. Updates, deletes and change frequency drive the cost far more than inserts. If you enable CDF after the initial snapshot, the snapshot is not charged.
+Microsoft's [change data feed pricing example](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-billing-example-delta-change-data-feed) uses a hypothetical $0.18 per CU-hour. A 20-table Azure SQL mirror uses 40 CU-hours ($7.20) to process 100 GB of existing data, then 0.5 CU-hours ($0.09) an hour for about 10,000 row changes an hour. Over 30 days, that is 360 CU-hours of incremental processing plus the 40 CU-hours for the initial snapshot, about $72 in total. Actual costs depend on the workload. On F2 or higher, a core snapshot taken before enabling CDF does not incur the CDF charge.
 
 * **Charged:** replication work when changes occur, and iterations that fail because of user errors.
 * **Not charged:** idle time, iterations that fail because of system errors, and empty iterations. Microsoft marks empty runs "not charged (initially)", so check the [billing page](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-billing) before you budget.
 * **No double charge:** with CDF and Views both on, you pay one unified charge for the mirror.
 
-CDF has no separate storage meter, but its change files count toward mirrored storage, which is free only up to your capacity's allowance. With on-demand billing, in preview, you can move these charges to the **Mirroring** billing category and pay per use; [Cost and Capacity](11%20-%20Cost%20and%20Capacity.md) covers both.
+CDF has no separate storage meter; its files count towards mirrored storage. The eligible storage allowance applies only to provisioned capacity, not F0. On a hybrid capacity, the **Mirroring** on-demand billing category meters extended-capability compute separately from shared CUs; storage is still billed under its own rules. [Cost and Capacity](11%20-%20Cost%20and%20Capacity.md) explains the distinction.
 
 ![1.00](../assets/diagrams/chapter-09/diagram-03.png)
 
-*Figure 10.4: When extended-capability charges apply.*
+*Figure 10.4: Extended-capability compute charges on provisioned capacity. F0 also bills core mirroring.*
 
 ## Further reading
 

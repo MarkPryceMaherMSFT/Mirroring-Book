@@ -52,7 +52,7 @@ What the entries mean:
 
 A gateway solves only the route to the source. These Fabric controls apply on top of it:
 
-- **Inbound protection (Private Link).** When public inbound access to the tenant or workspace is blocked, only some mirrored database types keep working: Open Mirroring, Azure Cosmos DB, Azure SQL Managed Instance, SAP, SharePoint List and SQL Server 2025. Other types pause or cannot start, and a gateway does not change that. Check the current lists for [tenant-level Private Link](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level Private Link](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support).
+- **Inbound protection (Private Link).** The lists for blocking public access differ. [Tenant-level Private Link](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) lists Open Mirroring, Azure Cosmos DB, Azure SQL Managed Instance, SAP, SharePoint List and SQL Server 2025. [Workspace-level Private Link](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) additionally lists Azure SQL Database. Check the source's documented publishing route; a gateway alone does not grant inbound access to OneLake. For Open Mirroring into a workspace that denies public inbound access, use the workspace FQDN over Private Link.
 - **On-premises gateways and Private Link.** Microsoft does not support the on-premises data gateway with tenant-level Azure Private Link turned on, and registering a new gateway fails. Use the VNet data gateway for Private Link designs ([Install an on-premises data gateway](https://learn.microsoft.com/data-integration/gateway/service-gateway-install)).
 - **Outbound access protection (Preview).** For mirrored catalogs (AWS Glue, Azure Monitor, Dremio and Google), you allow or block each catalog provider as a whole, not individual endpoints. No extra storage rule is needed. This does not add private connectivity, so the catalog and its storage must still be publicly reachable. See [outbound access protection for mirrored catalogs](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-catalogs-snowflake-database).
 - **Network security perimeter (Preview).** Azure SQL Database mirroring can run inside an Azure network security perimeter; [Azure SQL Database](../part-2-sources/13%20-%20Azure%20SQL%20Database.md) has the rules. Do not apply its bootstrap procedure to SQL MI or Arc-enabled SQL Server.
@@ -90,7 +90,7 @@ Keep four things separate when you plan access: gateway administration, connecti
 ### Subnet and permissions
 
 - The VNet data gateway supports Fabric Mirroring as a workload, but only for the sources marked Supported or Required in the table above.
-- Any Fabric F SKU can host it; Microsoft recommends F8 or larger. Power BI Premium (P) and A4 or larger capacities also qualify.
+- The [gateway creation guide](https://learn.microsoft.com/data-integration/vnet/create-data-gateways) lists Fabric capacities, P SKUs and A4 or larger for the gateway itself. The mirroring workspace still needs a capacity that supports Fabric items; an A SKU alone does not provide that. Microsoft recommends F8 or higher for provisioned Fabric use.
 - Register the `Microsoft.PowerPlatform` resource provider in the subscription.
 - You need the `Microsoft.Network/virtualNetworks/subnets/join/action` permission on the virtual network.
 - Use a dedicated IPv4 subnet delegated to `Microsoft.PowerPlatform/vnetaccesslinks`. Do not share it with other services, add IPv6 addresses or use a reserved name such as `GatewaySubnet`.
@@ -101,6 +101,7 @@ Keep four things separate when you plan access: gateway administration, connecti
 ### Running the gateway
 
 - A cluster can have up to 11 members.
+- [Autoscaling](https://learn.microsoft.com/data-integration/vnet/auto-scale-vnet), listed in Preview, adjusts active nodes within a configured range. The gateway initially starts at the configured maximum; allow subnet space for that maximum and verify scaling with your workload.
 - The gateway pauses after a period of inactivity: 30 minutes by default, up to 24 hours. There is no always-on setting. After a pause, the first request waits two to three minutes while the gateway starts.
 - Each running member uses 4 CUs of the linked capacity, including idle time before the timeout. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 - Enterprise certificates and proxies are supported. Upload individual certificate files, not a multi-certificate bundle.

@@ -12,13 +12,13 @@ Mirroring for SAP uses SAP Datasphere to extract data from your SAP systems and 
 
 | Item | Detail |
 | --- | --- |
-| Status | GA (since March 2026) |
+| Status | [GA since March 2026](https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/fabcon-and-sqlcon-2026-what%E2%80%99s-new-in-microsoft-onelake/5172235) |
 | Mirroring type | Database mirroring |
 | How data moves | Two legs: a Datasphere replication flow writes Parquet files to ADLS Gen2; Fabric reads them through a lakehouse shortcut into OneLake |
 | Gateway | Not needed: Fabric reads the ADLS Gen2 container, never the SAP system |
-| Publishing identity | Not applicable: Datasphere writes with its own ADLS credential; Fabric reads through the shortcut's connection |
+| Publishing identity | No Open Mirroring publisher; Datasphere writes with its own ADLS credential and Fabric reads through a separate shortcut connection |
 | Key limits | Initial and Delta or Initial Only load types; Parquet with Group Delta set to None; everything under the shortcut path is mirrored |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -46,7 +46,7 @@ Microsoft lists four SAP routes in [Overview and architecture of the SAP CDC cap
 | Mirrored SAP via Datasphere (this chapter) | Replication flow to ADLS Gen2, then Fabric mirroring | You use Datasphere with Premium Outbound Integration and want a continuously merged replica |
 | Copy job with Microsoft's SAP ABAP add-on | Incremental copies without the ODP RFC API | You want scheduled copies without Datasphere |
 | SAP-certified partner using Open Mirroring | Partner software writes change files to a landing zone | You prefer a partner such as AecorSoft, ASAPIO, dab, Simplement, SNP or Theobald |
-| SAP Business Data Cloud Connect | Zero-copy sharing of SAP data products | Not an option yet: see [SAP Business Data Cloud Connect for Microsoft Fabric](#sap-business-data-cloud-connect-for-microsoft-fabric) |
+| SAP Business Data Cloud Connect | Announced zero-copy sharing of SAP data products | No public Fabric setup path verified: see [SAP Business Data Cloud Connect for Microsoft Fabric](#sap-business-data-cloud-connect-for-microsoft-fabric) |
 
 For partner options, see Microsoft's [Open mirroring partner ecosystem](https://learn.microsoft.com/fabric/mirroring/open-mirroring-partners-ecosystem) and [Choosing a Solution](../part-3-open-mirroring/43%20-%20Choosing%20a%20Solution.md).
 
@@ -70,7 +70,7 @@ The ADLS container is the handover point: the SAP team owns everything until the
 
 - **SAP:** [Premium Outbound Integration](https://help.sap.com/docs/sap_datasphere/c8a54ee704e94e15926551293243fd1d/4e9c6acb5d6a43fa9a6471837399e71c.html) pricing applies. Datasphere writes to a non-SAP target such as ADLS Gen2 only after an administrator assigns capacity units to it. SAP meters the gigabytes each space sends out, shown as **Premium Outbound Volume Consumption** in Datasphere's [Capacities Monitoring](https://help.sap.com/docs/sap_datasphere/9f804b8efa8043539289f42f372c4862/ba3d05baac854171914c09d64bed7202.html) app.
 - **Azure:** normal ADLS Gen2 storage and transaction charges apply to the landed files.
-- **Fabric:** replication compute and ingress are free, and mirroring storage is free up to a capacity-based allowance. Queries use capacity at normal rates; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+- **Fabric:** on provisioned capacity, core replication compute and ingress are free, and eligible storage is included up to the capacity's allowance. Queries use capacity at normal rates; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 
 Before a proof of concept, ask your SAP account team to price the initial load and a month of changes. Confirm that your licence permits extraction to an external target.
 
@@ -90,12 +90,12 @@ No Fabric data gateway is involved: Fabric reads the landed files, never the SAP
 | Hop | What to configure |
 | --- | --- |
 | SAP source to Datasphere | SAP Cloud Connector for on-premises sources (an SAP component, not a Fabric gateway) |
-| Datasphere to ADLS Gen2 | Public access, or allow Datasphere's outbound IP addresses; Datasphere on Azure in the same region can use its VNet subnet ID (SAP Note 3405081). Cloud Connector is not used here |
+| Datasphere to ADLS Gen2 | For public routing, allow Datasphere's outbound IP addresses where the firewall requires it. For same-region Datasphere on Azure, see the subnet option in SAP Note 3405081. SAP also documents a dedicated Cloud Connector for storage without a public endpoint |
 | ADLS Gen2 to Fabric | Public access, or [trusted workspace access](#firewall-restricted-landing-storage). ADLS shortcuts do not support managed private endpoints |
 | Users to Fabric | [Tenant-level](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) Private Link both support Mirrored SAP |
 | Fabric outbound | Under [outbound access protection](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases), add a [data connection rule](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-onelake#allowing-requests-to-external-locations) for the ADLS account |
 
-SAP's [ADLS Gen2 connection prerequisites](https://help.sap.com/docs/SAP_DATASPHERE/be5967d099974c69b77f4549425ca4c0/cd06b3c5ab5147c0905e3fa8abd13eb1.html) explain how to find the addresses and subnet ID to allow.
+SAP's [ADLS Gen2 connection prerequisites](https://help.sap.com/docs/SAP_DATASPHERE/be5967d099974c69b77f4549425ca4c0/cd06b3c5ab5147c0905e3fa8abd13eb1.html) explain the address and subnet options. For the Cloud Connector route, use a dedicated instance in your private network, map both the DFS and Blob endpoints (and the Microsoft token endpoint for OAuth 2.0), and enable **Use Cloud Connector** on the ADLS connection. This routes the Datasphere write, not the Fabric read. Fabric Private Link controls inbound access to Fabric; it does not make either storage hop private.
 
 ### Firewall-restricted landing storage
 
@@ -103,7 +103,7 @@ Trusted workspace access lets Fabric read a landing account that allows only sel
 
 1. A workspace admin creates the workspace identity (**Workspace settings** › **Workspace identity**) and adds it as **Contributor** in **Manage access**.
 2. A Contributor on the storage account adds a resource instance rule for the workspace, using the script below or an ARM template; the Azure portal cannot create it. The resource ID uses the all-zero subscription ID and the workspace GUID from the workspace URL.
-3. Keep the shortcut identity's data role. The rule lets requests through; the role authorises them.
+3. Use a Microsoft Entra credential for the shortcut and keep its storage permissions. The workspace identity and resource instance rule let requests through the firewall; the shortcut's credential and data permissions authorise the read. A SAS or account key is not a trusted-workspace authentication option.
 4. Prefer this rule to the trusted-service exception, which admits every workspace in your tenant that has a workspace identity.
 5. If a Conditional Access policy for workload identities covers all service principals, exclude this workspace identity from it.
 
@@ -129,9 +129,9 @@ Owners: SAP Basis and Datasphere administrators. The source system and extractio
 2. Run SAP **Note Analyzer**, resolve missing notes, and run it again. Keep the output for support cases.
 3. Create the technical user with the authorisations those notes name. Do not grant `SAP_ALL` to clear a validation error. Confirm the user can list and extract the approved objects, not just log on.
 4. Set up SAP Cloud Connector, following [Prepare connectivity to SAP S/4HANA on-premise](https://help.sap.com/docs/SAP_DATASPHERE/9f804b8efa8043539289f42f372c4862/8de01dd25c1e443e8e2de7d2fbe1364d.html).
-5. In Datasphere **Connections**, in the right space, create an **SAP S/4HANA On-Premise** connection with the server, client, system details and credentials. Enable Cloud Connector; the virtual host, port and logon type must match its mapping. Select **Validate**.
+5. In Datasphere **Connections**, in the right space, create an **SAP S/4HANA On-Premise** connection with the server, client and system details. Enable Cloud Connector; the virtual host, port and logon type must match its mapping. Use the technical user's credentials, or the OAuth 2.0 client-credentials option with SAP's technical-user propagation configured. Select **Validate**.
 
-For ECC, BW or another ABAP source, use the matching connection type and the DMIS and ODP requirements in the source matrix. Skip the remote-table Data Provisioning Agent setup on the same help page; this route uses replication flows.
+For ECC, BW or another ABAP source, use the matching connection type and check which DMIS and ODP requirements apply in the source matrix. For the on-premises example, the SAP HANA Data Provisioning Agent and ABAP adapter instructions on the same help page are for remote tables, not these replication flows.
 
 **Checkpoint:** stop if the connection fails or the approved objects are not listed, and fix the SAP side before you involve Fabric.
 
@@ -140,11 +140,11 @@ For ECC, BW or another ABAP source, use the matching connection type and the DMI
 Owner: Azure storage administrator. Datasphere writes and Fabric reads, with different identities and different rights.
 
 1. Create a storage account with hierarchical namespace enabled and a dedicated container. Record the DFS endpoint, `https://<storage-account>.dfs.core.windows.net`.
-2. **Writer.** SAP's ADLS connection supports Shared Key, shared access signature (SAS) and OAuth 2.0. For OAuth client credentials, register an application and grant it **Storage Blob Data Contributor** on the container only, because that role can also delete.
+2. **Writer.** SAP's ADLS connection supports Shared Key, shared access signature (SAS) and OAuth 2.0. For OAuth client credentials (secret or X.509 certificate), register an application and scope **Storage Blob Data Contributor** to the dedicated container, because that role can also delete. Shared Key grants access to the whole account, not just the root path.
 3. **Reader.** The simplest option is **Storage Blob Data Reader** for the shortcut's identity at storage-account scope. For narrower access, follow the [ADLS shortcut authorisation model](https://learn.microsoft.com/fabric/onelake/create-adls-shortcut#authorization): **Storage Blob Delegator** at account scope plus a container-level role or ACLs. With ACLs, grant read and execute on the landing folder, execute on each folder above it, and matching **default** entries so that folders Datasphere creates later stay readable.
 4. Do not confuse Azure **Contributor**, which manages the account, with **Storage Blob Data Contributor**, which reads and writes data. Keep keys and secrets in connection credential fields only, never in scripts or runbooks.
 5. In Datasphere **Connections**, create a **Microsoft Azure Data Lake Storage Gen2** connection. Enter the account name, a **Root Path** such as `/datasphere` (a slash and the container name) and the writer credentials, then select **Validate**.
-6. For a firewall-restricted account, allow Datasphere's addresses (see [Network](#network)) and set up [Firewall-restricted landing storage](#firewall-restricted-landing-storage).
+6. For a firewall-restricted account, configure the [Datasphere route](#network) separately from [trusted workspace access](#firewall-restricted-landing-storage) for Fabric.
 
 The [ADLS access control model](https://learn.microsoft.com/azure/storage/blobs/data-lake-storage-access-control-model) explains how roles and ACLs combine. ACLs cannot remove access that a broader data role already grants.
 
@@ -240,7 +240,7 @@ Record the SAP system and client, space, flow, objects and load types, ADLS root
 
 ### Monitor both legs
 
-**Mirroring Status** covers ADLS Gen2 to OneLake only; watch the SAP leg in Datasphere's flow monitor. When data is late, check the flow, ADLS, **Mirroring Status**, then capacity. For logs and alerts, see [Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md); workspace monitoring and the mirrored database operation logs are in preview.
+**Mirroring Status** covers ADLS Gen2 to OneLake only; watch the SAP leg in Datasphere's flow monitor. When data is late, check the flow, ADLS, **Mirroring Status**, then capacity. For logs and alerts, see [Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md) and Microsoft's [mirrored database operation logs](https://learn.microsoft.com/fabric/mirroring/monitor-logs).
 
 ### Change objects and schemas
 
@@ -259,7 +259,7 @@ SAP authorisations do not travel with the data. Set Fabric item, SQL and OneLake
 | Symptom or error text | Cause | Fix |
 | --- | --- | --- |
 | No new files in ADLS | Flow stopped or failing, or the source connection is invalid | Check the flow and each object in Datasphere |
-| Datasphere ADLS connection fails to validate | Expired SAS or secret, missing data role, or the firewall blocks Datasphere | Renew the credential; grant the container role; allow Datasphere's addresses |
+| Datasphere ADLS connection fails to validate | Expired credential, missing storage permissions, or no network path from Datasphere | Check the writer credential and its storage access, then verify the configured [Datasphere route](#network) |
 | Shortcut cannot list or read files (403) | Reader lacks a role or ACL, or the firewall blocks Fabric | Grant the reader role or ACLs; add the resource instance rule |
 | Older object folders read, new ones do not | ACLs without default entries | Add default ACL entries, or use a container-level role |
 | Files in ADLS but no tables in Fabric | Shortcut on an object folder, or a wrong path in the mirror | Shortcut the whole container; select the root without `Files/` |
@@ -272,9 +272,9 @@ SAP authorisations do not travel with the data. Set Fabric item, SQL and OneLake
 
 ## SAP Business Data Cloud Connect for Microsoft Fabric
 
-SAP and Microsoft announced SAP Business Data Cloud (BDC) Connect for Microsoft Fabric at Microsoft Ignite 2025. It promises bidirectional, zero-copy sharing: SAP BDC data products become accessible in OneLake, and data sets shared from OneLake become available in SAP BDC.
+SAP and Microsoft [announced SAP Business Data Cloud (BDC) Connect for Microsoft Fabric](https://news.sap.com/2025/11/sap-bdc-connect-for-microsoft-fabric-business-insights-ai-innovation/) at Microsoft Ignite 2025. The announced design is bidirectional, zero-copy sharing: SAP BDC data products become accessible in OneLake, and data sets shared from OneLake become available in SAP BDC.
 
-**It is not available yet.** GA was first planned for Q3 2026. SAP now plans it for the end of Q1 2027, subject to change ([SAP Community answer](https://community.sap.com/t5/data-and-ai-professionals-q-a/sap-bdc-connect-for-microsoft-fabric-ga/qaq-p/14469254)). There is no Fabric setup guide.
+**Treat it as announced, not released.** The joint announcement targeted Q3 2026 and Microsoft's [SAP integration guidance](https://learn.microsoft.com/azure/data-factory/sap-change-data-capture-introduction-architecture) still says “later this year”. A later [SAP Community answer](https://community.sap.com/t5/data-and-ai-professionals-q-a/sap-bdc-connect-for-microsoft-fabric-ga/qaq-p/14469254) gives an end-of-Q1 2027 target, subject to change. Neither is evidence of availability, and there is no verified public Fabric setup guide.
 
 BDC Connect is not a mirroring source, and there is no Mirrored SAP BDC item to create. Compared with this chapter's route:
 
@@ -282,7 +282,7 @@ BDC Connect is not a mirroring source, and there is no Mirrored SAP BDC item to 
 | --- | --- | --- |
 | What you integrate | SAP objects chosen in a replication flow | Governed SAP BDC data products, and OneLake data sets shared back |
 | How data moves | Copied into ADLS Gen2, then merged into Delta tables | Shared without copying, in both directions |
-| What you can set up | Everything in this chapter | Nothing yet |
+| What you can set up | The released Datasphere-to-ADLS-to-Fabric route | No verified public process for provisioning the Fabric integration |
 
 When you plan for it:
 

@@ -18,7 +18,7 @@ Azure Database for MySQL flexible server is Microsoft's managed MySQL service. M
 | Gateway | Not supported: select **Data gateway: None**, including for Private Link |
 | Publishing identity | User-assigned managed identity (UAMI) |
 | Key limits | Primary key required; TEXT and BLOB columns are dropped; JSON and spatial types are unlisted; table list fixed at creation |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -130,7 +130,7 @@ Choose how Fabric reaches the server.
 | VNet data gateway | Not supported |
 | On-premises data gateway | Not in Microsoft's setup guide; do not select one |
 | Publisher to OneLake | Outbound from the server with the UAMI; never through a gateway |
-| Fabric inbound protection | Not supported: tenant or workspace Private Link pauses the mirror or stops it starting |
+| Fabric inbound protection | Not supported: blocking public access at tenant or workspace level pauses active mirrors and prevents starting new ones |
 | Fabric outbound protection | Supported with a data connection rule for the source |
 
 - **Private Link:** prove the connection from a test workspace before you commit to a private-only design. If it fails, open a support case rather than opening the server to all addresses.
@@ -276,7 +276,7 @@ SET marker = 'heartbeat', changed_at = CURRENT_TIMESTAMP(6)
 WHERE probe_id = 1;
 ```
 
-Rerun the Fabric query until row 1 shows the new `changed_at`; the wait is your end-to-end lag. If the monitor shows recent activity but the endpoint returns old values, run `SELECT * FROM sys.dm_db_external_tables_log_status;` in Fabric. It shows which Delta version each table last picked up. Then refresh the endpoint or turn on the new metadata sync (**Workspace settings** › **Data Warehouse**), as [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md) explains.
+Rerun the Fabric query until row 1 shows the new `changed_at`; the wait is your end-to-end lag. If OneLake has the change but SQL does not, use Explorer **Refresh**. On endpoints using new metadata sync (V2), `sys.dm_db_external_tables_log_status` shows the last Delta version picked up for each table. The workspace setting does not upgrade existing endpoints; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
 
 ## Limits and data types
 
@@ -350,7 +350,7 @@ Stopping keeps the tables in OneLake; starting again reseeds them. Storage is bi
 
 ### Cost
 
-Replication into OneLake uses no Fabric compute, and mirrored storage is free up to your capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Keep the server and capacity in one region to avoid egress charges, and budget source capacity for the snapshot's CPU and IOPS and for binlog storage.
+On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Keep the server and capacity in one region to avoid egress charges, and budget source capacity for the snapshot's CPU and IOPS and for binlog storage.
 
 ## Troubleshoot
 
@@ -362,7 +362,7 @@ Replication into OneLake uses no Fabric compute, and mirrored storage is free up
 | `PipelineNullContext`, `ManagerStartFailure`, `ManagerStopFailure`, `MetadataTableMissing` | The mirroring process failed to start or stop | Restart Fabric mirroring; contact support if it persists |
 | `MetadataBulkLoadStatusMissing`, `MetadataCdcStatusMissing` | Load or change status is missing | Check that the load completed, then restart Fabric mirroring |
 | `ValidationTableNotFound` | A selected table is not on the source | Check that the table exists and its name's case matches |
-| `ValidationNullSelectedTables`, `ValidationNullTableName` | No tables selected | Select tables, then restart Fabric mirroring |
+| `ValidationNullSelectedTables`, `ValidationNullTableName` | No valid table selection | Check the selection during creation. If an existing item reports this error, do not assume its table list is editable; contact support if a restart fails |
 | `UploadFileError`, `CdcCrashRecoveryFailed`, `CdcPipelineError`, `BulkLoadStepFailed` | Service-side failure; Microsoft's action is to contact support | Collect the error rows, server version, UAMI ID and item ID, then open a support case |
 | Sign-in fails with an Entra account, or Basic sign-in is refused | Entra authentication is not supported, or `aad_auth_only` is `ON` | Use MySQL authentication and set `aad_auth_only` to `OFF` |
 | Tables list, but initialisation fails | Missing routine or service-schema grants | Apply all three grant scopes from [Step 3](#step-3-create-the-connection-user) |
@@ -380,7 +380,7 @@ Replication into OneLake uses no Fabric compute, and mirrored storage is free up
 - [Limitations in Microsoft Fabric mirrored databases from Azure Database for MySQL](https://learn.microsoft.com/fabric/mirroring/azure-database-mysql-limitations)
 - [Troubleshoot Fabric mirrored databases from Azure Database for MySQL](https://learn.microsoft.com/fabric/mirroring/azure-database-mysql-troubleshoot)
 - [Azure Database for MySQL mirroring in Microsoft Fabric](https://learn.microsoft.com/azure/mysql/integration/fabric-mirroring-mysql): the Azure-side enablement steps and grants
-- [MySQL reference manual: changing GTID mode on online servers](https://dev.mysql.com/doc/refman/8.0/en/replication-mode-change-online-concepts.html)
+- [MySQL 8.0 reference manual: changing GTID mode on online servers](https://docs.oracle.com/cd/E17952_01/mysql-8.0-en/replication-mode-change-online-concepts.html)
 - [Azure Database for PostgreSQL](19%20-%20Azure%20Database%20for%20PostgreSQL.md), which uses the same publishing model
 
 **Contents:** [Table of Contents](../index.md) | **Previous:** [Chapter 19: Azure Database for PostgreSQL](19%20-%20Azure%20Database%20for%20PostgreSQL.md) | **Next:** [Chapter 21: Fabric HorizonDB](21%20-%20Fabric%20HorizonDB.md)

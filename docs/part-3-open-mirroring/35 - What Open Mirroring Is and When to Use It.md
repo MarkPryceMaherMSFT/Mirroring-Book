@@ -81,13 +81,13 @@ Who can *read* the tables is a different decision: see [Securing Mirrored Data](
 
 | Cost | What to expect |
 | --- | --- |
-| Replication compute | Free: merging files into Delta tables uses no capacity units |
-| OneLake storage | Free up to 1 TB per capacity unit (an F64 gets 64 TB); billed above that, and while the capacity is paused |
+| Core replication compute | Free on provisioned Fabric capacity; billed on F0 |
+| OneLake replica storage | Eligible storage is included up to 1 TB per provisioned capacity unit (an F64 gets 64 TB); billed above that, while paused, and on F0 |
 | Publisher compute | Yours, wherever it runs, including notebooks |
 | Egress | Can apply when the source is in another cloud or region |
 | Queries and OneLake requests | Use capacity at normal rates |
 
-You still need a running capacity: replication stops while it is paused, and scaling it down shrinks the free storage allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). To keep costs down, batch rows into fewer, larger files, prefer Parquet to CSV, and use watermarks so that you never re-send unchanged data.
+On provisioned capacity, replication stops while the capacity is paused, and scaling down shrinks the storage allowance. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md) for the separate F0 billing rules. To keep costs down, batch rows into fewer, larger files, prefer Parquet to CSV, and use watermarks so that you never re-send unchanged data.
 
 ## Further reading
 

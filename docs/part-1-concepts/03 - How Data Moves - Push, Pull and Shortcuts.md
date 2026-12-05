@@ -43,7 +43,7 @@ With push, a component on the source side captures committed changes and writes 
 3. The replicator picks up the new files and merges the changes into Delta tables.
 4. The source tracks how far through its log it has published; Fabric tracks which files it has processed.
 
-Step 4 tells you where to start when a push source lags: on the source. On SQL Server 2025, you can cap the CPU, memory and I/O that mirroring uses with a [Resource Governor pool](https://learn.microsoft.com/fabric/mirroring/sql-server-performance#resource-governor-for-sql-server-mirroring). That protects your main workload, but a tight cap adds lag.
+Step 4 tells you where to start when a push source lags: on the source. On SQL Server 2025, you can govern mirroring CPU, memory and I/O with a [Resource Governor pool](https://learn.microsoft.com/fabric/mirroring/sql-server-performance#resource-governor-for-sql-server-mirroring). `MAX_CPU_PERCENT` is a limit under contention, not a hard cap. Restricting resources can protect the source workload but add replication lag.
 
 ### Two network paths
 
@@ -62,7 +62,7 @@ SQL Server 2025, for example, needs Azure Arc. Plan for a data gateway on its co
 
 With pull, Fabric's replicator reads changes from the source: from an API, change tables, a log or a staging store. Keeping a log does not make a source pull: PostgreSQL and MySQL publish from the source side, so they push.
 
-Fabric must reach the source. A public source can often use a plain cloud connection; a private one needs a gateway, where the connector supports one. Oracle always needs the on-premises data gateway. Every poll also costs the source something, even when few rows change, and [backoff](#batching-and-backoff) reduces that waste.
+Fabric must reach the source. A public source can often use a plain cloud connection; use the documented private route if one is needed. Oracle always needs the on-premises data gateway. Polling can consume source resources even when no rows change, and [backoff](#batching-and-backoff) reduces that load.
 
 ![1.00](../assets/diagrams/chapter-03/diagram-03.png)
 
@@ -77,7 +77,7 @@ Fabric must reach the source. A public source can often use a plain cloud connec
 
 ### Snowflake: polling with a push at the end
 
-Snowflake is an interesting mix of push and polling. Fabric creates streams on the mirrored tables, and the replicator polls them. When it finds changes, Snowflake writes the batch straight into the OneLake landing zone, and Fabric merges it into Delta tables.
+Snowflake is an interesting mix of push and polling. Fabric creates streams on the mirrored tables, and the replicator polls them. In the normal staged route, Snowflake unloads the batch to OneLake and Fabric merges it into Delta tables. If inline unload is blocked, the route depends on the connection type and storage integration; see [Snowflake](../part-2-sources/22%20-%20Snowflake.md#network).
 
 ![1.00](../assets/diagrams/chapter-03/diagram-04.png)
 
@@ -85,7 +85,7 @@ Snowflake is an interesting mix of push and polling. Fabric creates streams on t
 
 > It is really interesting watching the Snowflake query history, as you can see all the queries that mirroring executes against Snowflake.
 
-That query history is also your cost meter, because polling uses Snowflake compute continuously. Point mirroring at a warehouse your applications already keep running, mirror only the tables you need, and cap spend with resource monitors and budgets. Watch for unexpected reseeds too: schema changes, tools that drop and recreate tables, a long capacity pause, and stopping and restarting the mirror all reload whole tables. [Snowflake](../part-2-sources/22%20-%20Snowflake.md) has the details.
+Use query history to see what the connector runs, and Snowflake's warehouse metering to measure credits. Frequent polling can keep a warehouse active. Compare shared and dedicated warehouses, mirror only the tables you need, and use resource monitors or budgets as appropriate; budgets monitor spend rather than stop it. DDL, table replacement, a long capacity pause or stop/start can cause expensive reseeds. [Snowflake](../part-2-sources/22%20-%20Snowflake.md) has the details.
 
 ### SAP, SharePoint List and Cosmos DB
 
@@ -95,7 +95,7 @@ That query history is also your cost meter, because polling uses Snowflake compu
 
 ## Batching and backoff
 
-Push and pull both move changes in batches, and many connectors use backoff. This includes push sources: SQL Server 2016-2022 scans its log at high frequency and can publish each table's changes every 15 seconds, then reduces source overhead when activity is low. Source exceptions matter: the Azure Cosmos DB FAQ says live increments have no backoff. Do not infer an undocumented HorizonDB or application-managed polling algorithm.
+Push and pull both move changes in batches, and many connectors use backoff. Microsoft documents [publication as fast as every 15 seconds](https://learn.microsoft.com/fabric/mirroring/overview#how-does-database-mirroring-work) for the **SQL Server 2025** change-feed example, not SQL Server 2016–2022, whose CDC path is read through a gateway. That interval is not a freshness guarantee. The Azure Cosmos DB FAQ says live increments have no backoff; do not infer an undocumented HorizonDB or application-managed polling algorithm.
 
 The exact algorithm is source-specific and not published. As a mental model:
 
@@ -110,7 +110,7 @@ In practice:
 * A quiet table that updates late after a lull can be in backoff. Backoff has no status of its own, so check replication status, batch latency and source diagnostics before you rule out a failure.
 * You cannot set the polling interval. Do not split tables across mirrored databases to beat backoff: Microsoft does not offer it as a throughput lever, and it adds source load.
 * Do not stop and restart replication to refresh it. A restart can trigger a full reseed; for Snowflake, it always does.
-* Every copying method starts with a full snapshot that reads every row. Start new mirrors, and plan any reseed, for a quiet period on the source.
+* Native row-copy connectors normally start by taking a snapshot of the selected data. Plan the source load and any reseed. With Open Mirroring, the publisher chooses whether and how to provide an initial snapshot.
 
 ## Shortcuts: nothing moves
 

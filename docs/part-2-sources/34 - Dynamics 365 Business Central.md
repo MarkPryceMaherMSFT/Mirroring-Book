@@ -12,13 +12,13 @@ Business Central online can mirror selected companies and tables into Fabric. Us
 
 | Item | Detail |
 | --- | --- |
-| Status | Preview (production-ready preview) |
+| Status | Public preview (production-ready; [supplemental terms apply](https://go.microsoft.com/fwlink/?linkid=2189520)) |
 | Mirroring type | Application-managed Open Mirroring publisher |
 | How data moves | Push: Business Central exports a snapshot, then changes on a schedule, to an open mirrored database |
 | Gateway | Not needed |
 | Publishing identity | Microsoft's Dynamics 365 Business Central Fabric Export app, as a service principal in your tenant with workspace Contributor |
 | Key limits | Online 29.1 or later; up to 1,000 tables; no FlowFields, BLOBs or record filters |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -39,7 +39,7 @@ For Dynamics 365 apps built on Dataverse, see [Dataverse Link to Fabric](33%20-%
 
 ## Before you start
 
-- **Business Central online 29.1 or later**, with the **Business Central Mirroring to Fabric** extension from Microsoft Marketplace (earlier name: **Microsoft Fabric Mirroring (Preview)**).
+- **Business Central online 29.1 or later**, with the [Business Central Mirroring to Fabric](https://marketplace.microsoft.com/en-za/product/pubid.microsoftdynsmb%7caid.bc_mirroring_fabric%7cpappid.11c0c133-baf4-4e23-8e14-4ba647f86804) extension. Check the installed extension version's compatibility. Some Microsoft articles still use the name **Microsoft Fabric Mirroring (Preview)**; older guidance for 29.0 and a customer-created app and secret does not match the [current setup](https://learn.microsoft.com/dynamics365/business-central/admin-set-up-fabric-mirroring).
 - **Online only.** On-premises and Docker environments are not supported, so test in an online sandbox. For an on-premises database, SQL Server mirroring copies the physical tables, not this multicompany schema (see [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md)).
 - **An active Fabric capacity** or a supported trial. A paused or deleted capacity stops replication.
 - **One Microsoft Entra tenant** for Business Central and the workspace. Across tenants, mirror in each one and share with OneLake external data sharing.
@@ -58,7 +58,7 @@ Give other users **MS Fabric Mirroring - Activate** (packages) or **MS Fabric Mi
 
 ## Network
 
-No network setup is needed: Business Central online publishes to Fabric service to service, with no gateway. Microsoft publishes no private-endpoint configuration for this publisher, so test in a sandbox if your workspace restricts inbound access.
+Business Central online publishes to Fabric service to service with no customer-managed gateway. The Open Mirroring destination supports [tenant-level](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) Private Link. When public inbound access is blocked, the publisher must write through the private link, using the workspace FQDN for a workspace-level link. The Business Central setup guide does not document how its managed publisher can use that route. Confirm support before planning a restricted destination; support for the Fabric item is not proof that the Business Central publisher can reach it.
 
 ## Set up
 
@@ -95,10 +95,10 @@ An existing Contributor, Member or Admin role is enough; Viewer is not. Contribu
 
 1. Select **Search (Alt+Q)**, then **Assisted Setup**, then **Connect to Microsoft Fabric (Preview)**.
 2. **Authentication:** enter the Object ID as **Principal ID** only if you will use **Add to workspace**.
-3. **Fabric Workspace:** select the workspace.
+3. **Fabric Workspace:** select the workspace. An administrator must approve the **Microsoft Fabric Mirroring - Open Mirroring** privacy notice; it can also appear during lookups.
 4. **Grant Workspace Access:** select **Add to workspace** unless access is granted.
 5. **Fabric Open Mirroring Database:** select the database from Step 1.
-6. **Synchronization Options:** select **Connect to Fabric**, and approve the **Microsoft Fabric Mirroring - Open Mirroring** privacy notice if asked.
+6. **Synchronization Options:** select **Connect to Fabric** to request background setup.
 7. **Select companies** (at least one, enabled) and **Select tables** (at least one).
 8. Select **Finish**. This closes the guide but does not start synchronisation.
 
@@ -114,7 +114,7 @@ On **Microsoft Fabric Mirroring Setup (Preview)**, select **Refresh page** until
 
 *Figure 34.2: Finish, Setup Complete, Export Enabled and a current table are different checkpoints. Editable source: [Excalidraw](../assets/diagrams/edition-2/business-central-acceptance.excalidraw). [SVG](../assets/diagrams/edition-2/business-central-acceptance.svg).*
 
-1. On the setup page, check the destination, namespaces and **Setup Complete**. **Export Enabled** does not mean any table is current, and **Test connection** only checks Fabric API access.
+1. On the setup page, check the destination, namespaces and **Setup Complete**. **Export Enabled** is a read-only status, not proof that any table is current. **Test connection** only checks access to the Fabric workspace-list API.
 2. Open **Monitoring → Fabric Synchronization Overview**, select the first run and then **Details**. Check the counts for each company and table, and select **Show rows with no changes**, because rows with errors can have zero counts.
 3. In Fabric, open the mirrored database's **Monitor replication** and check each table's state, rows replicated and last completed time.
 4. In the SQL analytics endpoint, compare per-company counts with Business Central, using your endpoint's table and company column names:
@@ -135,12 +135,12 @@ GROUP BY [<company_column>];
 | Area | Limit |
 | --- | --- |
 | Environment | Online 29.1 or later; one mirrored database per environment; one tenant |
-| Tables | Up to 1,000 across manual selections and active packages |
+| Tables | Up to 1,000 across manual selections and active packages; a table selected more than once counts once |
 | Eligible tables | Normal tables that pass validation, including extension tables; not external, linked, virtual or some sensitive system tables |
 | Fields | Whole tables only; FlowFields and BLOB fields are not mirrored |
 | Rows | No record filters or date ranges |
 | Schedule | One **Minutes Between Exports** interval (default five minutes) for all tables |
-| Deletes | Synchronised, but files are not purged at once; mirroring is not a backup |
+| Deletes | A matching delete removes the row from the current result, not necessarily the underlying files. Mirroring is not a backup |
 
 Rebuild the FlowFields you need in your semantic model or transformation layer.
 
@@ -154,7 +154,7 @@ Schema changes follow Open Mirroring rules (see [The Landing-Zone Contract](../p
 - **Configuration → Tables:** add tables, and set each **Fabric Schema Type** to data or logging.
 - **Configuration packages** add curated sets; the built-in **MS-STD** package lists 256 standard tables. **Activate** adds a package's tables, and **Deactivate** removes those that nothing else selects. **Reapply** adds missing tables but never removes stale ones, so deactivate and activate to align fully. Package-owned tables cannot be removed one at a time.
 
-Your own packages are JSON files (code, description, version and table IDs) imported from **Configuration → Import/Export Configuration**. Raise the version for each change, because an import with the same code and version changes nothing.
+Your own packages are JSON files (code, description, version and table IDs) imported from **Configuration → Import/Export Configuration**. Raise the version for each change, because an import with the same code and version changes nothing. Importing a new definition for an active package can release tables omitted from it; a manual selection or another active package can keep them selected.
 
 ### Control synchronisation
 
@@ -169,7 +169,7 @@ Your own packages are JSON files (code, description, version and table IDs) impo
 
 - Actions run in the background, so select **Refresh page** and check the overview.
 - To change the destination, save any diagnostics and use **Reset**; you cannot change it while **Export Enabled** is on.
-- Stop, Reset and deleting the environment never delete Fabric data. Delete the mirrored database in Fabric for that.
+- To retire a mirror, use **Reset** to clear the Business Central configuration. **Stop synchronization**, **Reset** and deletion of the Business Central environment do not remove the Fabric item or its data. If you need to remove that copy, review downstream dependencies and delete the mirrored database separately in Fabric.
 - Do not stop and start the mirrored database in Fabric to refresh data, or touch its landing zone (see [Troubleshooting Open Mirroring](../part-3-open-mirroring/41%20-%20Troubleshooting%20Open%20Mirroring.md)).
 
 ### Request a new snapshot for one table
@@ -199,7 +199,7 @@ Authentication is unchanged. Tables whose schema changed get a snapshot, and the
 
 ### Monitor
 
-Use **Fabric Synchronization Overview** for runs and **Details** for company and table results with watermarks. The **Errors** view filters on error text, not run state. The logs are also mirrored to `BusinessCentral_log` for reports in Fabric, and **Monitor replication** covers the Fabric side (see [Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). The extension's read-only monitoring APIs use publisher `microsoft`, group `fabric` and version `v1.0`:
+Use **Fabric Synchronization Overview** for runs and **Details** for company and table results with watermarks. The **Errors** view filters on error text, not run state. You can mirror the logs for reports in Fabric; the default logging schema is `BusinessCentral_log`. **Monitor replication** covers Fabric ingestion, not the Business Central export (see [Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). The extension's read-only monitoring APIs use publisher `microsoft`, group `fabric` and version `v1.0`:
 
 | Entity set | Returns |
 | --- | --- |
@@ -212,7 +212,7 @@ Use **Fabric Synchronization Overview** for runs and **Details** for company and
 
 Business Central permission sets and security filters do not apply in Fabric. Secure the workspace, OneLake, SQL analytics endpoint and semantic models there, including the logging schema. There is no secret to rotate.
 
-Business Central does not charge an extra fee for mirroring. Replication compute is free and uses no capacity units, and mirrored storage is free up to the capacity's allowance. Queries and direct OneLake reads are billed as usual, as is storage above the allowance or while the capacity is paused. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+Business Central does not charge an extra fee for mirroring. On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance. Queries and direct OneLake reads are billed as usual, as is storage above the allowance or while the capacity is paused. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 
 Take configuration and export problems to Business Central support, and mirrored database, capacity or replication problems to Fabric support. Include the time, run ID, company, table and error message.
 

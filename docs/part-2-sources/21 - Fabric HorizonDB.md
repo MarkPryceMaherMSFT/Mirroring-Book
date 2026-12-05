@@ -26,7 +26,7 @@ The other two products' setup steps (`azure_cdc`, replication roles, private end
 | Gateway | Not needed: mirroring runs inside Fabric |
 | Publishing identity | Not applicable: Fabric manages the integration |
 | Key limits | Only the creator can connect to PostgreSQL; no PostgreSQL users or roles; no freshness target |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 > **Preview limits:** Only the Microsoft Entra identity that created the database can connect to PostgreSQL; other users, groups, service principals and managed identities cannot, even if you share the item. You cannot create PostgreSQL users or roles. Mirroring has no freshness guarantee, and data delivery back to PostgreSQL is an insert-only Full copy. Use HorizonDB for single-developer prototypes, and never share the creator's token.
 
@@ -156,11 +156,13 @@ Record the delay, then have a real analytical reader, not the creator, run the s
 - **Types:** check each table's status. Do not assume support for extension types, domains, arrays, ranges, large values or user-defined types.
 - **Numbers:** no freshness target, table count or size limit is published; do not borrow other products' figures.
 - **Schema changes:** changing a column, key, name or type, truncating or dropping a table, or moving it between schemas can suspend the table or restart its initial copy. If a table is suspended, keep the error and fix only the condition its status shows.
-- **Reseeding:** a lost change position, retention overrun or incompatible DDL can force a reseed. Until it finishes, the analytical copy can be stale or incomplete.
+- **Reseeding:** mirroring resumes from the last valid durable position when possible. A lost position, retention overrun or incompatible DDL can force a reseed. Use the supported repair workflow or contact support; do not edit service-owned extensions or mirroring metadata. Validate the new copy before treating it as current.
 
 ## Operate
 
-Follow [Monitor Fabric HorizonDB mirroring](https://learn.microsoft.com/fabric/database/horizondb/mirroring-monitor). Before production, name owners for PostgreSQL, mirroring, the endpoint and each consumer; approve every table that reaches OneLake; agree who holds the creator identity; and set the maximum data age each consumer accepts.
+Follow [Monitor Fabric HorizonDB mirroring](https://learn.microsoft.com/fabric/database/horizondb/mirroring-monitor). In the pilot, name owners for PostgreSQL, mirroring, the endpoint and each consumer; approve every table that reaches OneLake; agree who holds the creator identity; and set the maximum data age each consumer accepts.
+
+The mirror is not an operational backup. For regional recovery, Microsoft's [HorizonDB disaster recovery guidance](https://learn.microsoft.com/fabric/security/experience-specific-guidance#horizondb-database) describes keeping secure off-region `pg_dump` exports and restoring into a separate HorizonDB database in a supported region. That restores the state at export time, not the original database or its mirroring position.
 
 ### Query Fabric data from PostgreSQL
 

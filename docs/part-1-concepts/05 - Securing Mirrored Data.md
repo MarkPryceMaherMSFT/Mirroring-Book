@@ -6,7 +6,9 @@
 
 **Part index:** [Chapters in Part 1](readme.md)
 
-Mirroring copies rows, not permissions. Source row-level security, column-level security, masking and sensitivity labels do not come across, so you decide again in Fabric who can read the replica. Each read path then enforces that decision in its own way. Agree the analytical audience before you share anything. (Snowflake security-role replication, announced in preview, may copy some Snowflake roles and grants; until you have configured and tested it, manage access in Fabric. See [Extended Capabilities](10%20-%20Extended%20Capabilities.md).)  ( Open source tools like [Policy Weaver](https://github.com/microsoft/Policy-Weaver) allow you to sync permissions from Snowflake, Databricks and Dataverse.)
+Core mirroring does not carry over source row-level security, column-level security, masking or sensitivity labels. Decide again in Fabric who can read the replica, and test the controls for each permitted read path. Snowflake security-role replication was [announced in preview](10%20-%20Extended%20Capabilities.md); do not rely on it without a supported setup and verification.
+
+[Policy Weaver](https://github.com/microsoft/Policy-Weaver) is a separate open-source accelerator that maps supported Snowflake, Databricks and Dataverse policies to OneLake roles. Its Dataverse adapter is labelled Beta. A translated policy is not proof of enforcement: review its scope, privileges and limitations, and test with restricted users before sharing.
 
 Microsoft runs the service, its authentication and its encryption. You own the identities, the permissions, the source credentials, the network policy and the rules about who sees what.
 
@@ -44,7 +46,7 @@ Microsoft runs the service, its authentication and its encryption. You own the i
 | Fabric data agent                                                   | The user asking the question                  | Only what that user can read directly. Sharing the agent does not grant data access.                                                                                      |
 | IQ Sharing to another tenant                                        | Users in the consumer tenant                  | Source OneLake security is not honoured. The consumer secures the data.                                                                                                   |
 
-A SQL rule protects SQL queries only. Spark, other OneLake readers and Direct Lake on OneLake see the same rows unless OneLake security also restricts them. Decide which paths you will allow, then secure each one.
+A SQL rule protects reads through that SQL engine only. It is not applied by Spark, direct OneLake readers or Direct Lake on OneLake. Secure each permitted path using the controls and actual reader identity for that path.
 
 **Search indexes.** The Azure AI Search (Foundry IQ) OneLake indexer reads lakehouse files, not Delta tables, so it cannot index mirrored tables directly. Its permission-aware retrieval excludes shortcut content, and the search service needs Contributor on the workspace. Treat any index built from mirrored data as a separate copy, with its own access rules and its own delay after you revoke access.
 
@@ -119,7 +121,7 @@ Before you switch:
 
 * Script the SQL roles, memberships, grants, security policies and functions you need. Switching back does not restore them.
 * Before moving to user identity mode, create the OneLake roles: readers without a role lose table access.
-* Before moving to delegated identity mode, make sure the item owner has OneLake access, or every query fails.
+* Before moving to delegated identity mode, make sure the item owner has OneLake access. Queries can fail if the owner cannot read the data.
 * Agree an outage window, because every endpoint in the workspace is interrupted. Microsoft suggests outside business hours.
 
 ### SQL controls in delegated mode
@@ -144,7 +146,7 @@ This shows SQL permissions only. It does not list workspace or item grants, and 
 
 #### Share a view without sharing the base table
 
-Use this pattern when a SQL consumer needs an approved projection but should not see the underlying mirrored table. Start in **delegated identity mode** with a non-admin test reader and a same-owner view and table in the **same endpoint**. The ownership chain lets the view read the table without granting the reader direct table access.
+Use this pattern when a SQL consumer needs an approved projection but should not see the underlying mirrored table. Test it in **delegated identity mode** with a non-admin reader and a same-owner view and non-shortcut table in the **same endpoint**. Where SQL ownership chaining applies, the view can read the table without granting direct access. Do not rely on a view to bypass OneLake security on a shortcut.
 
 1. As an authorised endpoint administrator, create a view with an explicit column list. Share the item with **Read** only; leave **Read all SQL analytics endpoint data** (`ReadData`) and **Read all OneLake data** (`ReadAll`) off. Check group memberships, workspace roles and any inherited SQL grants as well.
 2. Grant `SELECT` on the view to the existing Microsoft Entra reader. The example uses a placeholder identity and excludes customer details:
@@ -165,11 +167,11 @@ SQL rules stop at SQL. A Warehouse's SQL RLS and CLS do not follow its data thro
 
 ## Shortcuts and the identity that reads
 
-* The engine's identity and the shortcut's authentication are separate settings. A OneLake-to-OneLake shortcut checks the reader at the shortcut and at the target. A SQL analytics endpoint in delegated mode supplies the owner's identity, whatever the shortcut says.
+* The engine's identity and the shortcut's authentication are separate settings. A pass-through OneLake shortcut checks both paths with the identity supplied by the engine; delegated SQL and Direct Lake on SQL can supply the owner rather than the viewer. A delegated shortcut uses its configured connection identity at the target. See [OneLake shortcut security](https://learn.microsoft.com/fabric/onelake/onelake-shortcut-security).
 * External shortcuts, such as ADLS, Amazon S3 and Dataverse, read with the connection's stored credential. OneLake controls who can use the shortcut; the source application's own rules do not follow each reader.
 * For a consumer SQL analytics endpoint that reads shortcuts to OneLake-secured data:
   * Use user identity mode. In delegated mode, the endpoint blocks shortcuts to tables with producer RLS or CLS, even if the reader has SQL permissions on the shortcut.
-  * The reader needs access at both ends. The SQL shortcut contract requires an exact principal match: grant consumer Read to the same user or group named in the producer role. Granting only a member of that group does not satisfy this boundary.
+  * For a pass-through shortcut, grant the intended reader access to the consumer item and read access to the target data through OneLake security. Confirm the reader's effective group membership and use the same group at both ends where possible. Do not grant broad producer item permissions to fix a narrower target-path error.
   * Do not change the owner of shortcut-backed tables (`ALTER AUTHORIZATION`) or edit the `OLS_` roles to fix access.
 * Keep the policy on the item that owns the data, and test the consumer's route.
 
@@ -190,6 +192,7 @@ Use synthetic records. A successful admin query proves nothing about a reader.
 Allow for propagation:
 
 * Role changes take up to about five minutes to reach the SQL analytics endpoint. Group membership changes take about an hour, and engines can cache for longer.
+* Until security sync completes in user identity mode, the endpoint can still evaluate the prior SQL permission state. Verify both allowed and denied reads before opening access or declaring a revocation effective.
 * In delegated mode, the endpoint caches the owner's storage token, so a change to the owner's access can take 30 to 60 minutes.
 * Plan urgent revocations with the security owner, and check that they took effect.
 
@@ -224,12 +227,12 @@ Sharing gives a person or group access to the mirrored database and its SQL anal
 | **Read and write**                       | Write                              | Configuration changes and landing-zone access, but not editing the mirrored Delta tables.       |
 
 * Admins and Members can share. Anyone with the Share permission can also manage grants through **Manage permissions**.
-* Some sources publish with a managed identity: Azure SQL Database, Azure SQL Managed Instance, Azure Database for PostgreSQL, Azure Database for MySQL and SQL Server 2025. That identity needs **Read and write** on the mirrored database. The portal grants it. For mirrors created with the API, grant it before you start replication, as [Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md) shows.
+* Some sources publish with a managed identity: Azure SQL Database, Azure SQL Managed Instance on its change-feed route, Azure Database for PostgreSQL, Azure Database for MySQL and SQL Server 2025. That identity needs **Read and write** on the mirrored database. Check the portal's grant, especially if changing publishing identities. For mirrors created with the API, make the required grant before starting replication; see [Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md).
 * To revoke access, check every route: direct shares, workspace roles, groups, OneLake roles including DefaultReader, SQL grants, and the identities that models and owners use.
 
 ### Share with another tenant
 
-IQ Sharing, in preview, shares a whole mirrored database with another tenant. The consumer gets a read-only **Mirrored OneLake** item made of shortcuts, and reaches it through a lakehouse for notebooks, models and data agents. The source's OneLake security rules are not honoured, and your SQL permissions do not travel: the consumer secures the data in their tenant. So share only data that the whole consuming organisation may see. Shares need an expiry date, and some regions, including UK South, are not supported. The [IQ Sharing overview](https://learn.microsoft.com/fabric/onelake/iq-share/onelake-share-overview) compares it with external data sharing, which shares selected tables instead.
+IQ Sharing, in preview, shares a whole supported Fabric item with another tenant. The consumer gets a read-only **Mirrored OneLake** item made of shortcuts, and reaches it through a lakehouse for notebooks, models and data agents. The source's OneLake security rules are not honoured, and producer SQL permissions do not travel: the consumer secures the data. Approve access to the entire item, including tables added later, not just the tables currently visible. Shares need an expiry date, and some regions, including UK South, are not supported. The [IQ Sharing overview](https://learn.microsoft.com/fabric/onelake/iq-share/onelake-share-overview) compares it with external data sharing, which can select individual tables.
 
 ## Credentials, connections and owners
 
@@ -246,7 +249,7 @@ Treat these as separate controls, not one "private" switch:
 
 * **Source networking.** The source firewall, its public or private endpoint and any data gateway decide how Fabric reaches the source. Push sources also need an outbound route to OneLake. Each source chapter in Part 2 covers its route, and [Appendix B: Data Gateway Reference](../appendix/gateway-reference.md) lists the gateway's role for each source.
 * **Fabric Private Link.** Tenant or workspace Private Link controls access to Fabric itself. Gateway support does not imply Private Link support, so check the source chapter. The on-premises data gateway has [registration limits when Private Link is on](https://learn.microsoft.com/data-integration/gateway/service-gateway-install#related-considerations); agree the topology with your network owner rather than turning a tenant policy off.
-* **Workspace outbound access protection.** Allow each connection a mirrored database needs in **Workspace settings** › **Outbound networking** › **Data connection rules**. Mirrored catalogs for AWS Glue, Azure Monitor, Dremio and Google Lakehouse runtime are allowed by connection type, not by endpoint. These rules control where Fabric may connect; they do not make the route private. See [outbound access protection for mirrored databases](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases) and [for mirrored catalogs and Snowflake databases](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-catalogs-snowflake-database).
+* **Workspace outbound access protection.** Allow the required external sources in **Workspace settings** › **Outbound networking** › **Data connection rules**. The [separate Preview rules for the supported catalog providers](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-catalogs-snowflake-database) use connection type, not individual endpoints. These rules restrict Fabric outbound traffic; they do not make a route private or grant an Open Mirroring publisher inbound access to OneLake. See [outbound access protection for mirrored databases](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases).
 * **OneLake outbound access protection.** It covers external and cross-workspace shortcuts; same-workspace shortcuts are unaffected. See [OneLake outbound access management](https://learn.microsoft.com/fabric/onelake/onelake-manage-outbound-access).
 
 The Azure SQL Database network security perimeter has its own inbound and outbound rules: see [Azure SQL Database](../part-2-sources/13%20-%20Azure%20SQL%20Database.md). VNet data gateways support enterprise certificates and proxies, using individual certificate files rather than bundles: see [manage VNet data gateways](https://learn.microsoft.com/data-integration/vnet/manage-data-gateways#certificate--proxy-support).
@@ -258,7 +261,7 @@ The Azure SQL Database network security perimeter has its own inbound and outbou
 * Microsoft Purview data loss prevention (DLP) supports mirrored databases. A restrict-access policy can block guests or all users when it detects sensitive data, while workspace admins keep access to fix it. If a reader suddenly loses access, check for a DLP restriction before you grant broader roles. See [DLP for Fabric and Power BI](https://learn.microsoft.com/purview/dlp-powerbi-get-started).
 * Encryption, Conditional Access, Private Link and sensitivity labels add protection, but none replaces the right table, row and column rules.
 * Fabric activity logs record control-plane events such as sharing and role changes. [OneLake diagnostics](https://learn.microsoft.com/fabric/onelake/onelake-diagnostics-overview) records data access through OneLake. Neither records every SQL statement.
-* Microsoft describes SQL audit logs for Warehouse ([configure SQL audit logs](https://learn.microsoft.com/fabric/data-warehouse/configure-sql-audit-logs)). Confirm that they cover your SQL analytics endpoint before you rely on them, and restrict who can read the logs.
+* [SQL audit log configuration](https://learn.microsoft.com/fabric/data-warehouse/configure-sql-audit-logs) documents Warehouse, not mirrored SQL analytics endpoints. [Warehouse execution telemetry](https://learn.microsoft.com/fabric/data-warehouse/warehouse-workspace-monitoring) includes completed, user-initiated distributed queries on supported SQL analytics endpoints in Preview. It is not a complete SQL audit trail.
 
 ## Checklist before you share
 

@@ -6,15 +6,15 @@
 
 **Part index:** [Chapters in Part 1](readme.md)
 
-Mirroring's replication compute is free, but the capacity it runs on is not. A purchased capacity also includes free mirrored storage, up to a limit. You pay for storage beyond that limit, for storage while the capacity is paused, and for queries, extended capabilities, VNet data gateway uptime and monitoring.
+On provisioned Fabric capacity (F2 or higher), core mirroring compute is free and eligible replica storage is included up to a capacity-based allowance. You still pay for queries, extended capabilities, gateways and monitoring. On zero-provisioned F0 (Preview), [Microsoft bills core mirroring compute and storage](https://learn.microsoft.com/fabric/enterprise/on-demand-billing-meters-multipliers#mirroring-on-f0) even if no extended capabilities are enabled.
 
 ![1.00](../assets/diagrams/chapter-10/diagram-01.png)
 
-*Figure 11.1: What mirroring includes for free and what is billed.*
+*Figure 11.1: Included and billed work on provisioned capacity. F0 does not include free replication compute or a replica storage allowance.*
 
 ## Capacity and capacity units
 
-Mirroring needs a workspace on a Fabric capacity, which provides compute measured in capacity units (CUs). F SKUs are the main option. Eligible Power BI Premium P capacities and Fabric trials also work, but a trial gets no free mirrored storage. Power BI Pro or Premium Per User licences alone are not enough.
+Mirroring needs a capacity-backed workspace. F2 and higher provision compute in capacity units (CUs); F0 is on demand. Eligible Power BI Premium P capacities with Fabric enabled and Fabric trials also work for supported scenarios. A trial does not carry the purchased-SKU mirrored-storage allowance. Power BI Pro or Premium Per User licences alone are not enough.
 
 | SKU   | Capacity units | Free mirrored storage |
 | ----- | -------------- | --------------------- |
@@ -32,11 +32,13 @@ Mirroring needs a workspace on a Fabric capacity, which provides compute measure
 | F4096 | 4,096          | 4,096 TB              |
 | F8192 | 8,192          | 8,192 TB              |
 
-Power BI Premium P1 to P5 get the same allowance as F64 to F1024. You need a running capacity to set up a mirror. If the capacity is paused or deleted, or a trial expires, replication stops.
+The [licensing table](https://learn.microsoft.com/fabric/enterprise/licenses#capacity) maps P1–P5 to the compute sizes of F64–F1024; check the commercial entitlement for a legacy P capacity rather than treating that compute comparison as a storage grant. Use a running capacity to set up a mirror. If the capacity is paused or deleted, or a trial expires, replication stops.
 
 ## What is free
 
-* **Replication compute.** Reading source changes and writing them to OneLake uses no CUs.
+These are the provisioned-capacity rules, not the F0 rules.
+
+* **Core replication compute.** The Fabric replication engine's work to copy and apply source changes does not consume your provisioned CUs. Source capture and a gateway can have their own costs.
 * **Delta housekeeping.** Fabric writes the Delta tables, optimises their layout and runs VACUUM as part of replication. Downstream Spark jobs and direct OneLake requests are not free.
 * **Mirrored storage.** You get 1 TB for every purchased CU, for mirroring only. The allowance belongs to the capacity and is shared by every mirror on it, not granted per mirror.
 
@@ -53,9 +55,9 @@ Integrations that look like mirroring do not inherit the allowance:
 
 ## What you pay for
 
-* **The capacity**, whenever it runs, even though replication uses none of its CUs.
-* **Storage above the allowance**, at the OneLake storage rate.
-* **Storage while the capacity is paused.** Replication stops and you cannot open the mirror, but the data still sits in OneLake and is billed.
+* **Provisioned capacity**, whenever it runs, even though core replication does not use its CUs.
+* **Storage above the allowance**, at the OneLake storage rate. F0 storage is billed from the first byte.
+* **Replica storage while a provisioned capacity is paused.** The mirrored-storage allowance no longer applies while paused. Replication stops, but the files remain.
 * **Queries.** The SQL analytics endpoint, Power BI and Spark use capacity like any other workload. Direct OneLake requests are billed as OneLake transactions.
 * **Extended capabilities**: change data feed and Mirroring Views (see [Extended Capabilities](10%20-%20Extended%20Capabilities.md)).
 * **VNet data gateway uptime** (below).
@@ -75,15 +77,17 @@ Pausing changes the sum. Storage is billed while the capacity is paused, so paus
 
 A VNet data gateway uses 4 CUs for each member while it runs, busy or idle. One member running for an hour uses 4 CU-hours; two members use 8. The gateway starts at the first query or connection test and pauses after an idle timeout, which is 30 minutes by default and at most 24 hours.
 
-If mirroring traffic keeps it busy, it never pauses. Plan for 4 × 24 = 96 CU-hours a day per member, which is half of an F8's 192 CU-hours a day. A cluster can have up to 11 members, and each one adds the same cost. After an auto-pause, the first request waits two to three minutes while the gateway warms up. Any F SKU can host a VNet data gateway; Microsoft recommends F8 or larger.
+If the workload keeps a member running all day, budget 4 × 24 = 96 CU-hours per member, half of an F8's 192 CU-hours a day. A cluster can have up to 11 members. After an auto-pause, allow roughly two to three minutes for the gateway to become available. For provisioned Fabric capacity Microsoft recommends F8 or larger. [Gateway autoscaling](https://learn.microsoft.com/data-integration/vnet/auto-scale-vnet) can change how many members run; budget from active node uptime, not just the configured maximum.
 
 ### On-demand billing
 
 On-demand billing lets you move some work off the capacity's shared CUs and pay per use. It is in preview. On an F2 or larger capacity you turn on individual billing categories, which makes it a hybrid capacity. An F0 capacity has no provisioned CUs and bills every supported category on demand.
 
-Four categories matter for mirroring: **Mirroring** (extended-capability charges), **Data Warehouse** (SQL analytics endpoint queries), **VNet data gateway** (uptime) and **OneLake** (OneLake operations). On-demand usage is not smoothed. Each operation maps to a meter with a multiplier against regional pay-as-you-go CU-hour pricing; do not apply the multiplier again to a Retail Prices API rate that already includes it.
+Four categories matter for mirroring: **Mirroring** (core compute on F0 plus extended-capability compute), **Data Warehouse** (SQL analytics endpoint queries), **VNet data gateway** (uptime) and **OneLake** (OneLake operations). On-demand usage is not smoothed. Each operation maps to a meter with a multiplier against regional pay-as-you-go CU-hour pricing; do not apply the multiplier again to a Retail Prices API rate that already includes it.
 
-Category spend limits normally reject new work after a rolling 24-hour threshold, but in-progress work continues and checks are delayed. They are not hard bill caps, and the current [limitations](https://learn.microsoft.com/fabric/enterprise/on-demand-billing#considerations-and-limitations) say these limits are **not enforced for VNet data gateway operations**. Core replication remains free. Do not assume F0 includes the purchased-CU replica allowance; verify the commercial entitlement separately.
+Core and extended mirroring on F0 use **Mirror Replication Premium** in the [meter mappings](https://learn.microsoft.com/fabric/enterprise/on-demand-billing-meters-multipliers#mirroring-on-f0). A hybrid F2-or-higher capacity retains the provisioned free-core and eligible-storage rules. If you switch from provisioned capacity to F0, budget for both the core compute and the stored replica.
+
+Category spend limits normally reject new work after a rolling 24-hour threshold, but in-progress work continues and checks are delayed. They are not hard bill caps, and the current [limitations](https://learn.microsoft.com/fabric/enterprise/on-demand-billing#considerations-and-limitations) say these limits are **not enforced for VNet data gateway operations**. Storage is billed separately from those compute limits.
 
 ## Source-side and network costs
 
@@ -99,7 +103,7 @@ Category spend limits normally reject new work after a rolling 24-hour threshold
 * **Track growth** in the Capacity Metrics app. It reports storage and CU use for the whole capacity, across every workload.
 * **Move heavy queries to another capacity** where it helps. A consumer workspace there can read mirrored data through shortcuts: shortcut transactions bill the consumer's capacity, and storage bills the capacity that hosts the mirror.
 * **Turn on extended capabilities only where a consumer needs them.**
-* **Treat a trial as an evaluation.** When it expires mirroring stops, and it never includes free mirrored storage.
+* **Treat a trial as an evaluation.** When it expires, mirroring stops unless you move the workspace to capacity. Do not size the paid rollout from the trial's storage entitlement.
 
 ## Further reading
 

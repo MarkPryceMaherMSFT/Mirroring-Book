@@ -20,8 +20,8 @@ The routes deploy the *item*. They do not create what it depends on: Fabric conn
 
 | Route | Best for | Watch out for |
 | --- | --- | --- |
-| Git integration with deployment pipelines | Teams that want no code | Deployment pipelines [do not work with workspace-level Private Link](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support). |
-| [fabric-cicd](https://microsoft.github.io/fabric-cicd/latest/) (Python) | Code-first teams deploying from a repository | It redeploys every item on each run and swaps values per environment from `parameter.yml`. Pin its version. |
+| Git integration with deployment pipelines | Teams that want no code | Deployment pipelines [can't connect to workspaces that deny inbound public access](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support). |
+| [fabric-cicd](https://microsoft.github.io/fabric-cicd/latest/) (Python) | Code-first teams deploying from a repository | Set the item scope and environment values in `parameter.yml` as applicable. Pin the version and verify item support. |
 | Terraform (Fabric provider) | Estates already managed with Terraform | Terraform does not start the mirror. |
 | REST API, including bulk export and import of definitions | Full control of ordering and substitution | You write the waits and retries yourself ([Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md)). |
 
@@ -106,7 +106,7 @@ The template is an ordinary `mirroring.json` with a placeholder where the connec
 
 ## Identity and permissions
 
-**Deploy as an automation identity, not a person.** Mirrored databases cannot change owner. If the owner leaves the organisation or their account stops being valid, the mirror stops working and you must recreate it. Create production mirrors with a service principal or managed identity from the start.
+**Prefer an automation identity where the connector and deployment route support it.** Mirrored database ownership cannot be transferred through the mirrored database's documented controls. If the owner becomes invalid and the mirror stops, plan recreation and a new snapshot. The owner, source connection and publishing identity are separate; an automation owner does not make every source authentication method unattended.
 
 To set up a service principal:
 
@@ -138,12 +138,12 @@ Always set `retentionInDays` in the definition. A definition without it gets 7 d
 
 1. Check that the connection points to the right server, database and credentials.
 1. Grant the source's managed identity access, if the source needs it.
-1. On a new mirror, wait for `Initialized`; on an existing one, confirm `Stopped`. Then start mirroring.
+1. On a new mirror, wait for `Initialized` before starting. On a previously stopped mirror, follow its source-specific restart procedure. Do not stop a healthy mirror just to run the post-deployment checks.
 1. Wait until every table finishes its snapshot and reaches `Replicating`. A newly deployed mirror never resumes the previous stage's position.
 1. Compare row counts or sample rows with the source.
 1. Turn on monitoring and alerts (see [Monitoring a Mirrored Database](06%20-%20Monitoring%20a%20Mirrored%20Database.md)).
 
-If you order releases with a deployment plan (in preview) and a step fails, later steps stop but earlier ones are not rolled back, so add a readiness check after you start mirroring and before you deploy reports or notebooks. fabric-cicd does not support deployment plans, and some of its features are marked experimental.
+If you order releases with a [deployment plan (Preview)](https://learn.microsoft.com/fabric/cicd/deployment-plan/deployment-plan-overview), a failed step stops later steps without rolling back completed ones. A start action finishing does not mean data is queryable. Add a readiness check before deploying dependent reports or notebooks. The `fabric-cicd` library does not support deployment plans.
 
 ## Further reading
 

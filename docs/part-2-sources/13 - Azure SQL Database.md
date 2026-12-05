@@ -12,13 +12,13 @@ Azure SQL Database is Microsoft's fully managed relational database service, bui
 
 | Item | Detail |
 | --- | --- |
-| Status | GA |
+| Status | [GA](https://blog.fabric.microsoft.com/en-us/blog/announcing-mirroring-azure-sql-database-in-fabric-now-generally-available-ga) |
 | Mirroring type | Database mirroring |
 | How data moves | Push: the database's change feed publishes the snapshot and every change to the OneLake landing zone |
 | Gateway | Not needed if Fabric can reach the server's public endpoint; for private access, a VNet data gateway or an on-premises data gateway (standard mode) |
 | Publishing identity | The logical server's system-assigned managed identity (SAMI), or a user-assigned managed identity (UAMI) in preview |
 | Key limits | 1,000 tables per mirror; no CDC or Azure Synapse Link on the database; DTU tiers below 100 DTUs are not supported |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -34,7 +34,7 @@ Two network paths must both work. Fabric connects in to the server, directly or 
 
 *Figure 13.2: The two network paths to approve. Editable source: [Excalidraw](../assets/diagrams/chapter-11/walkthrough-network-paths.excalidraw).*
 
-Automatic reseed is always on. If mirroring holds the transaction log close to its limit, the database takes a fresh snapshot rather than letting writes fail.
+Automatic reseed is always on. If mirroring holds the transaction log close to its limit and the [reseed conditions](https://learn.microsoft.com/fabric/mirroring/azure-sql-database-automatic-reseed) are met, the database takes a fresh snapshot to release that log space.
 
 ## Before you start
 
@@ -60,7 +60,7 @@ Automatic reseed is always on. If mirroring holds the transaction log close to i
 
 ### Pre-check
 
-Connect straight to the source database, because Azure SQL Database does not support `USE`, and run:
+Connect straight to the source database, because `USE` cannot switch databases in Azure SQL Database, and run:
 
 ```sql
 SELECT name, is_read_only, is_cdc_enabled,
@@ -92,7 +92,7 @@ Then check these:
 - **Allow Azure services and resources to access this server** admits any Azure-hosted client, not just your tenant's. Get security approval before you rely on it. It does not help when public network access is disabled; see [network access controls](https://learn.microsoft.com/azure/azure-sql/database/network-access-controls-overview#allow-azure-services).
 - **Private endpoints.** Connect with the normal name, `<server>.database.windows.net`, which must resolve to the private address from the gateway's network. Logins to the private IP address or to `<server>.privatelink.database.windows.net` fail by design.
 - **Connection policy.** Microsoft recommends Redirect for private endpoints, which needs ports 1433–65535 open between the gateway's network and the endpoint's virtual network. If you cannot open that range, use Proxy, which slows every connection to the server. Do not use Default with private endpoints. See [Azure Private Link for Azure SQL Database](https://learn.microsoft.com/azure/azure-sql/database/private-endpoint-overview).
-- **Restricted OneLake inbound access.** A workspace administrator adds the logical server's Azure resource ID to the workspace's [resource instance rules](https://learn.microsoft.com/fabric/onelake/onelake-manage-inbound-access-trusted-resources), so that the server can publish.
+- **Restricted OneLake inbound access.** Azure SQL Database is listed for [workspace-level Private Link with public access blocked](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support), not the equivalent [tenant-level configuration](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database). A workspace administrator adds the logical server's Azure resource ID to the workspace's [resource instance rules](https://learn.microsoft.com/fabric/onelake/onelake-manage-inbound-access-trusted-resources) so that the server can publish.
 - **Workspace outbound access protection.** Add a [data connection rule](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-mirrored-databases) for the source. A gateway does not bypass it.
 
 A private endpoint or a gateway does not make the server's publishing to OneLake private. Test both paths before the snapshot window.
@@ -176,10 +176,10 @@ Record the probe's latency as your baseline, together with the `latency` value f
 | Topic | Detail |
 | --- | --- |
 | Tables | Up to 1,000. **Mirror all data** takes the first 1,000 by schema name, then table name. |
-| Primary keys | Not required. A table is blocked only if its primary key, or its clustered index when it has none, uses an unsupported type. |
+| Primary keys | Not required. An unsupported type in the primary key, or in the clustered-index key when there is no primary key, blocks the table. |
 | Skipped columns | `image`, `text`, `ntext`, `xml`, `rowversion` (`timestamp`), `sql_variant`, user-defined types, `geometry`, `geography`, and computed columns, even persisted ones. |
 | Blocked tables | Tables with a `json` or `vector` column; views; external, in-memory, graph, clustered columnstore and Always Encrypted tables; temporal and ledger history tables. |
-| Blocked key types | In the primary key or clustered index: computed columns, user-defined types, `geometry`, `geography`, `hierarchyid`, `sql_variant`, `timestamp`, `datetime2(7)`, `datetimeoffset(7)`, `time(7)`. |
+| Blocked key types | In the applicable key above: computed columns, user-defined types, `geometry`, `geography`, `hierarchyid`, `sql_variant`, `timestamp`, `datetime2(7)`, `datetimeoffset(7)`, `time(7)`. |
 | Precision and size | `datetime2(7)` keeps six digits and `datetimeoffset` loses its time zone. Large object values over 1 MB are truncated to 1 MB. |
 | Schema changes | Adding, dropping, altering or renaming a column, truncating or renaming a table, or adding a nonclustered primary key reseeds that table. Partition switching and primary-key changes are blocked. |
 | Replicas | Mirroring reads the primary, never a read replica. |
@@ -194,9 +194,9 @@ Azure SQL Database mirrors tables without a primary key. Eligibility depends on 
 | --- | --- |
 | Has a primary key, clustered or not | The primary-key columns |
 | No primary key, but a rowstore clustered index, such as a unique clustered index | The clustered-index key columns |
-| No primary key and no clustered index (a heap) | The table and column limits above, then the wizard's warnings |
+| Heap without a primary key | Neither key restriction applies; check the other table and column limits, then the wizard's warnings |
 
-Older mirrors, created before tables without primary keys were supported, do not pick those tables up on their own. With selected tables, add them to the selection. With **Mirror all data**, follow the discovery steps on the [limitations page](https://learn.microsoft.com/fabric/mirroring/azure-sql-database-limitations#table-level). A stop and start also works, but it reseeds every table.
+Mirrors created before support for tables without primary keys arrived in April 2025 do not pick those tables up on their own. With a manual selection, add them to the selection. With **Mirror all data**, the [limitations page](https://learn.microsoft.com/fabric/mirroring/azure-sql-database-limitations#table-level) recommends stopping and starting replication, which reseeds every table. The documented alternative is to create an approved empty test table to trigger discovery, then drop that same table after confirming the inventory refreshed.
 
 ## Operate
 
@@ -214,11 +214,11 @@ Never turn the server identity off and on: the new identity loses the mirror's p
 
 ### Log use and automatic reseed
 
-Mirroring holds the transaction log until changes reach OneLake. If log use passes a threshold, the database reseeds the mirror to keep writes working, and you cannot turn this off. Long transactions, publishing errors and long capacity pauses are the usual causes. Use the log-reuse and latency checks in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md), and the [automatic reseed guide](https://learn.microsoft.com/fabric/mirroring/azure-sql-database-automatic-reseed) for the log-space script.
+Mirroring can hold transaction log truncation until it publishes the changes. If log use passes the threshold while mirroring is holding the log, the database can reseed the mirror to free space, and you cannot turn this protection off. Long transactions, publishing errors and long capacity pauses can all contribute. Use the log-reuse and latency checks in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md), and the [automatic reseed guide](https://learn.microsoft.com/fabric/mirroring/azure-sql-database-automatic-reseed) for the log-space script. Connect directly to the source database instead of using the guide's `USE` statement to switch databases.
 
 ### Pauses, restarts and cost
 
-Stopping and starting a mirror reseeds every table. After a capacity pause, select **Resume replication** if the mirror shows **Paused**. Fabric does not charge capacity for the replication itself, and mirrored storage is free up to an allowance based on the capacity size. Queries, a VNet data gateway and the snapshot load on the source do cost; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+Stopping and starting a mirror reseeds every table. After a capacity pause, select **Resume replication** if the mirror shows **Paused**. On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance. Queries, a VNet data gateway and the snapshot load on the source do cost; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 
 ## Troubleshoot
 

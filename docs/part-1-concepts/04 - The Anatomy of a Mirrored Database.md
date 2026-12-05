@@ -11,9 +11,9 @@ When you create a mirrored database, Fabric creates two items:
 1. The **mirrored database**, which owns the landing zone, the Delta tables, the replicator, the replication settings and the monitoring state.
 2. The **SQL analytics endpoint**, a read-only T-SQL surface over the mirrored tables.
 
-Think of the mirrored database as the ingestion and storage layer, and the endpoint as a SQL query layer. Spark, Power BI Direct Lake and other Delta readers read the same tables without going through the endpoint, as [Using Mirrored Data](09%20-%20Using%20Mirrored%20Data.md) shows.
+Think of the mirrored database as the ingestion and storage layer, and the endpoint as a SQL query layer. Spark and Direct Lake on OneLake read the tables directly. Direct Lake on SQL also uses the endpoint to discover tables and can fall back to SQL queries, as [Using Mirrored Data](09%20-%20Using%20Mirrored%20Data.md) shows.
 
-This chapter applies to database mirroring and Open Mirroring. It does not apply to metadata mirroring, which creates shortcuts instead of replicated tables: see [Catalog Federation: Mirroring Metadata, Not Data](../part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md). Nor does it apply to Dataverse Link to Fabric, which creates a lakehouse of shortcuts: see [Dataverse Link to Fabric](../part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md).  (Metadata mirroring is a lakehouse with shortcuts and a SQL endpoint.)
+This chapter applies to database mirroring and Open Mirroring. A metadata mirror points to existing data through shortcuts rather than creating a replica: see [Catalog Federation: Mirroring Metadata, Not Data](../part-2-sources/25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md). [Dataverse Link to Fabric](../part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md) creates a lakehouse with shortcuts to a Dataverse-managed replica.
 
 ## Storage: the landing zone and Delta tables
 
@@ -36,7 +36,7 @@ The replicator writes the change files to Delta tables in OneLake. These are the
 * The Delta log records each table's state and the order in which changes were applied.
 * Any Delta reader that supports the table's Delta features, and has access, can read them.
 * The mirrored database owns the tables. Treat them as read-only: change data at the source, or through your Open Mirroring publisher, never by writing to the Delta files. See [Explore mirrored data directly](https://learn.microsoft.com/fabric/mirroring/explore-data-directly).
-* Source schemas are kept as schemas, and column names with spaces or special characters are kept by using Delta column mapping.
+* Many native connectors preserve source schemas and use Delta column mapping for special characters. Older items and individual sources can differ; check the source chapter before assuming every name will carry over.
 * Delta change data feed is an optional, paid extended capability for supported replicated tables. Confirm the source's own support before enabling it; metadata shortcuts do not gain a change feed automatically. You turn it on per mirrored database, and it writes extra `_change_data` files. See [Extended Capabilities](10%20-%20Extended%20Capabilities.md).
 
 ### Retention and VACUUM
@@ -63,6 +63,11 @@ In the portal, open the mirrored database's **Settings**, select **Delta table m
 
 Fabric also manages the tables' file layout (V-Order) and maintenance, so do not run your own `OPTIMIZE` or `VACUUM` against mirrored tables. Metadata mirrors are different: Fabric does not maintain the source files behind their shortcuts. See [table maintenance for mirrored data](https://learn.microsoft.com/fabric/fundamentals/table-maintenance-optimization#optimize-mirrored-data).
 
+| Action   | Frequency              |
+| :------- | :--------------------- |
+| OPTIMIZE | After every 50 updates |
+| VACUUM   | Once a day             |
+
 ### Inspect automatic table maintenance
 
 With approved direct file access, inspect the table's Delta history from Spark. Use the table's actual OneLake **ABFS path**, not its landing-zone URL:
@@ -74,8 +79,6 @@ table_path = "abfss://<workspaceId>@onelake.dfs.fabric.microsoft.com/<itemId>/Ta
 history = DeltaTable.forPath(spark, table_path).history(10)
 history.select("version", "timestamp", "operation", "operationMetrics").show(truncate=False)
 ```
-
-In a small test with 50 individual inserts, a compaction commit replaced multiple data files with one. Those Delta `remove` and `add` actions described a file rewrite, not source deletes and inserts. Do not use the test's write count as a maintenance schedule: source transactions, replication batches and Delta commits are different things. Compaction changes the active file layout; `VACUUM` later removes unreferenced files. A version can still appear in the log after the files needed to read it have expired.
 
 ## The replicator
 
@@ -90,7 +93,7 @@ The replicator is the managed process that turns incoming change files into Delt
 | Apply inserts, updates and deletes to Delta     | Fabric                                                    | Fabric                                          |
 | Retry transient failures                        | Fabric                                                    | Fabric, plus your publisher for its own uploads |
 
-The replicator adapts to the rate of change: it backs off when a source is quiet and responds quickly when changes arrive often. This applies to push sources too; SQL Server 2025 can publish changes as often as every 15 seconds. [How Data Moves: Push, Pull and Shortcuts](03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md) explains the patterns.
+Backoff is source-specific. SQL Server 2025 can publish changes as often as every 15 seconds, but that is not an end-to-end freshness guarantee. [How Data Moves: Push, Pull and Shortcuts](03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md) explains the patterns and exceptions.
 
 ### Lifecycle
 
@@ -109,7 +112,7 @@ This is a conceptual model. It does not map one-to-one to the status values in t
 ### Stop, start and resume
 
 * **Stop replication** stops incremental replication and leaves the OneLake files as they are.
-* **Start replication** will trigger a full reseed of all the tables, depending on the source. Never use stop and start as a harmless refresh.
+* **Start replication** after an explicit stop can trigger a full reseed. Check the source's restart behaviour. Never use stop and start as a harmless refresh.
 * **Pausing the capacity** stops mirroring, and you cannot open the item. After you resume the capacity, select **Resume replication** on a paused mirror. Resuming from the old position depends on the source retaining the needed change history or log position. A long pause or log pressure can force a reseed. Before planned downtime, check the source's retention and log headroom; afterwards, verify a known change reached the replica. See [Troubleshoot Fabric mirrored databases](https://learn.microsoft.com/fabric/mirroring/troubleshooting#changes-to-fabric-capacity).
 
 ## Create and manage a mirrored database
@@ -169,7 +172,7 @@ POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/sqlEndpoints/{
 ```
 
 1. **Check the status.** It shows the endpoint's `V1` (legacy) or `V2` (new) architecture, any active migration, and failures from the last completed attempt. It is not a complete table-health inventory. Do not start a competing migration.
-2. **Run the preflight.** It assesses every table without changing anything. HTTP 200 means the assessment ran, not that it passed, so read the counts and every entry in `blockers`. Typical blockers include multi-part checkpoints, a long uncheckpointed log, and column mapping by ID. Remediate through the engine that owns the table; do not alter managed mirrored files or change a Delta property by analogy. Reassess before upgrading.
+2. **Run the preflight.** It checks table readiness without converting tables. HTTP 200 means the assessment ran, not that it passed; HTTP 202 requires polling and reading the result. Inspect the counts and every entry in `blockers`. Microsoft calls out multi-part checkpoints, more than 1,000 commits since the last checkpoint, and column mapping by ID. Remediate through the engine that owns the table; do not alter managed mirrored files or change a Delta property by analogy. Reassess before upgrading.
 3. **Upgrade, in a maintenance window.** If the call returns `202 Accepted`, poll the long-running operation until it finishes. [Automating Mirroring with the REST API](07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md) shows how.
 4. **Read the operation result and check every table.** `tableStatuses` reports each table's architecture and errors. `PartiallySucceeded` is not a completed upgrade, even if the endpoint reports V2. Failed V1 tables do not sync automatically; repair them and retry the upgrade, which only reattempts tables not yet on V2.
 
@@ -187,7 +190,7 @@ Start with **validation only**: call status and preflight, not upgrade. Prefligh
 
 When a change has not reached SQL, find out which step is behind before you change anything.
 
-1. **Replication.** In the mirrored database, open **Monitor replication** and check the table's status and **Last completed** time. An empty value means the table is not mirrored yet. For latency history, query `ReplicatorBatchLatency` in workspace monitoring ([Monitoring a Mirrored Database](06%20-%20Monitoring%20a%20Mirrored%20Database.md)). For SQL Server family sources, also run the change-feed checks in [The SQL Server Family: Shared Setup and Comparison](../part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md).
+1. **Replication.** In the mirrored database, open **Monitor replication** and check the table's status and **Last completed** time. An empty value means the table is not mirrored yet. For latency history, query `ReplicatorBatchLatency` in workspace monitoring ([Monitoring a Mirrored Database](06%20-%20Monitoring%20a%20Mirrored%20Database.md)). For SQL Server family sources, use the capture diagnostics for the actual route: CDC or change feed. See [The SQL Server Family: Shared Setup and Comparison](../part-2-sources/12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md).
 2. **OneLake.** Compare the same authorised rows and observation window with Spark through a Lakehouse shortcut and at the source. [Using Mirrored Data](09%20-%20Using%20Mirrored%20Data.md) has the code.
 3. **SQL analytics endpoint.** Count the same rows in SQL. On new metadata sync, check when each table last picked up data (you need Contributor or higher):
 

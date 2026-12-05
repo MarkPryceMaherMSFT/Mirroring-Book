@@ -15,10 +15,10 @@ Azure Cosmos DB is Microsoft's fully managed, globally distributed NoSQL databas
 | Status | GA (API for NoSQL). Cosmos DB in Microsoft Fabric: GA since November 2025 |
 | Mirroring type | Database mirroring; automatic for Cosmos DB in Microsoft Fabric |
 | How data moves | Managed by Fabric: first load from the latest continuous backup, then live changes from each container |
-| Gateway | Not needed on public networks; for private accounts, a VNet data gateway creates and tests the connection |
+| Gateway | None for public access or the account-firewall path. On the VNet data gateway path, the gateway creates and tests the connection only |
 | Publishing identity | Not applicable: Fabric connects with a read-write account key or a Microsoft Entra ID account |
 | Key limits | API for NoSQL only; continuous backup (7 or 30 days) required and permanent; no multi-region-write accounts |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 Unless explicitly labelled otherwise, the setup and limits below apply to an external **Azure Cosmos DB for NoSQL account**, not to Cosmos DB in Microsoft Fabric's automatic mirror.
 
@@ -51,9 +51,9 @@ Check the account:
 - **One write region.** Multi-region-write accounts cannot be mirrored; extra read regions are fine.
 - **Data mapping off.** Accounts with data mapping enabled are not supported.
 - **Analytical store history.** An account that ever disabled analytical store on a container cannot move to continuous backup; use a new account.
-- **Local authentication.** The private route disables it, which breaks applications that still use account keys.
+- **Local authentication.** Both restricted-network paths require it to be disabled, which breaks applications that still use account keys.
 
-Get the owner's approval for the irreversible continuous-backup migration and, on private networks, the application impact of disabling local authentication. This query shows the backup type and whether multi-region writes are on:
+Get the owner's approval for the irreversible continuous-backup migration and, on restricted networks, the application impact of disabling local authentication. This query shows the backup type and whether multi-region writes are on:
 
 ```powershell
 az cosmosdb show --resource-group "<resource-group-name>" --name "<account-name>" --query "{backup: backupPolicy.type, multiRegionWrites: enableMultipleWriteLocations}"
@@ -73,7 +73,7 @@ Keep three identities apart:
 | --- | --- |
 | Azure account administrator | `Microsoft.DocumentDB/databaseAccounts/write` for the backup migration, and rights to create data-plane roles and assignments. Reader is not enough. |
 | Fabric connection principal | A read-write account key, or an Entra ID account with `readMetadata` and `readAnalytics`. Azure Contributor does not grant these. |
-| Fabric creator | Workspace Admin or Member. The private route needs subscription Owner, workspace Admin and gateway network rights. |
+| Fabric creator | Workspace Admin or Member for public setup. Both restricted-network paths require workspace Admin. The Azure account work needs subscription Owner or Cosmos DB account Contributor with the required configuration permissions; the gateway path also needs separate gateway and subnet rights. |
 
 Managed identities and read-only keys are not supported as connection credentials.
 
@@ -82,20 +82,22 @@ Managed identities and read-only keys are not supported as connection credential
 | Scenario | Supported? | Note |
 | --- | --- | --- |
 | Public network access from all networks | Yes | Use a cloud connection (Step 3). |
-| Private endpoint, public access disabled | Yes | VNet data gateway, Network ACL bypass, OAuth and REST creation (Steps 4 to 6). |
-| VNet service endpoint, public access from selected networks | Yes | The same steps, with a service endpoint on the gateway subnet. |
+| Private endpoint | Yes | Use the account firewall for setup (**Selected networks** temporarily), or use a VNet data gateway and REST creation to keep public access disabled throughout. |
+| VNet service endpoint, public access from selected networks | Yes | Use the account firewall, or allow the gateway's delegated subnet as a virtual-network rule with a service endpoint. |
 | On-premises data gateway | No | There is no procedure for Cosmos DB mirroring. |
 | Moving an existing mirror to a gateway connection | No | Create a new mirror (a full reload), then retire the old one. |
 | Workspace outbound access protection | Yes | Allow the Cosmos DB connection in the data connection rules. |
-| Fabric workspace-level private link | Yes | Listed for mirrored Azure Cosmos DB in [Fabric's security feature availability](https://learn.microsoft.com/fabric/security/security-feature-availability). |
+| Fabric inbound protection | Yes for the external mirror | [Tenant-level](https://learn.microsoft.com/fabric/security/security-private-links-overview#mirrored-database) and [workspace-level](https://learn.microsoft.com/fabric/security/security-workspace-level-private-links-support#mirrored-database-support) support lists both name Azure Cosmos DB mirroring. |
 
-**What the gateway does.** The VNet data gateway only creates and tests the connection. Replication runs in Fabric's Replicator service over Microsoft's internal network, not through your gateway or private endpoint, and the account keeps public access disabled. If older guidance says private endpoints are not supported, follow the restricted-network guide, which is the current procedure.
+**What the gateway does.** The VNet data gateway only creates and tests the connection. On that path, replication runs in Fabric's Replicator service over Microsoft's internal network, not through your gateway or private endpoint. If older guidance says private endpoints are not supported, follow the [restricted-network guide](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-private-network), which documents both paths. Source-account networking is separate from Private Link access to the Fabric workspace.
 
 Check the gateway's own requirements (capacity, region, tenant and subnet permissions) in [Create virtual network data gateways](https://learn.microsoft.com/data-integration/vnet/create-data-gateways), and see [Appendix B: Data Gateway Reference](../appendix/gateway-reference.md).
 
 ## Set up
 
-Steps 1 and 2 apply to every account. On a public network, finish with Step 3. For a private endpoint or service endpoint, skip Step 3 and do Steps 4 to 6.
+Steps 1 and 2 apply to every account. For public access from all networks, finish with Step 3. On a restricted network, skip Step 3 and follow either [the account-firewall path](#restricted-accounts-use-the-account-firewall-without-a-gateway) or the gateway path in Steps 4 to 6.
+
+Both restricted paths require an active Fabric capacity in the same region as the Cosmos DB write region, Entra ID OAuth, the additional data-plane role in Step 2 and local authentication disabled. Move key-based applications to Entra ID first. Follow [Microsoft's common account preparation](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-private-network#prepare-the-azure-cosmos-db-account) to add `EnableFabricNetworkAclBypass` and authorise the specific tenant and workspace as a trusted resource. Preserve existing capabilities and bypass entries; the Azure CLI `--capabilities` option replaces the whole list.
 
 ### Step 1: Enable continuous backup
 
@@ -116,13 +118,13 @@ Check `type`, `continuousModeProperties.tier` and `migrationState`. Without `--c
 
 Special cases:
 
-- **Analytical store** can coexist with continuous backup but cannot be disabled afterwards. Do not delete containers or disable Azure Synapse Link to "prepare" the account ([Migrate an Azure Cosmos DB account to continuous backup](https://learn.microsoft.com/azure/cosmos-db/migrate-continuous-backup)).
+- **Analytical store** can coexist with continuous backup, but you cannot turn off the account-level analytical store setting afterwards. Do not delete containers or disable analytical TTL to "prepare" the account ([Migrate an Azure Cosmos DB account to continuous backup](https://learn.microsoft.com/azure/cosmos-db/migrate-continuous-backup)).
 - **Customer-managed keys** on the account: before migrating, give a managed identity access in the Key Vault access policy and make it the account's default identity.
-- **Moving from Azure Synapse Link:** mirroring copies transactional data only. For items kept only in the analytical store, use the historical-data path in [Migrate from Azure Synapse Link to Cosmos DB mirroring](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-migrate-synapse-link), and check each clean-up step against the rule that analytical store cannot be disabled.
+- **Moving from Azure Synapse Link:** the [FAQ](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-faq#azure-synapse-link-and-analytical-store) records a planned March 2029 retirement for Synapse Link for NoSQL, not an outage today. Mirroring copies transactional data only. Backfill any analytical-store-only history using the [migration guide](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-migrate-synapse-link) and validate the cutover. Only then consider stopping Synapse Link by setting each container's analytical TTL to `0`. This permanently removes access to its analytical data, does not disable the account-level setting and must not be done before enabling continuous backup.
 
 ### Step 2: Prepare the connection credential
 
-**Microsoft Entra ID (organisational account).** Use it where you can; the private route requires it.
+**Microsoft Entra ID (organisational account).** Use it where you can; both restricted paths require it.
 
 1. Decide which user signs in to the Fabric connection, and note its object ID.
 2. Have a Cosmos DB administrator create or reuse a data-plane custom role with these actions, and assign it to that user at account scope:
@@ -130,7 +132,7 @@ Special cases:
    - `Microsoft.DocumentDB/databaseAccounts/readAnalytics`
 3. Microsoft's [rbac-cosmos-mirror.sh sample](https://github.com/Azure-Samples/azure-cli-samples/blob/master/cosmosdb/common/rbac-cosmos-mirror.sh) does this for the signed-in user (run it in Bash). It reuses an existing role by name without fixing its actions.
 4. Verify the definition, scope and principal with the [data-plane RBAC guide](https://learn.microsoft.com/azure/cosmos-db/how-to-connect-role-based-access-control); the portal's IAM page does not show these assignments.
-5. The private route also assigns **Cosmos DB Built-in Data Contributor**. That is broader than read access, so get security approval, and do not add it on public networks.
+5. Both restricted paths also require **Cosmos DB Built-in Data Contributor** or higher for setup. That is broader than read access, so get security approval, and do not add it just for a public connection.
 
 **Account key.** Public networks only.
 
@@ -150,18 +152,23 @@ Special cases:
 
 *Figure 24.2: Connection settings on a public network. Image: Microsoft, from [Tutorial: Configure Microsoft Fabric mirrored databases from Azure Cosmos DB](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-tutorial), CC BY 4.0.*
 
+### Restricted accounts: use the account firewall without a gateway
+
+Use the [account-firewall procedure](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-private-network?pivots=firewall-path) only if the network owner approves the service allowlist. For a private endpoint, temporarily change public access to **Selected networks**, never **All networks**. For a VNet service endpoint, keep **Selected networks** and preserve the existing virtual-network rules.
+
+1. Follow the guide to allow service-tag IPv4 ranges for `DataFactory` in the Fabric capacity region and `PowerQueryOnline` across all regions. Alternatively, the guide documents a Cosmos DB network security perimeter route in preview, which also needs the regional `PowerBI` tag.
+2. Create the mirror in the Fabric portal using **Azure Cosmos DB v2** and **Organizational account**, not an account key. Select and verify the intended containers.
+3. For a private endpoint, after confirming replication, restore public access to **Disabled** and check that replication continues with the trusted-workspace bypass in place. If you remove temporary IP rules, allow the required services again before creating another mirror or manually changing the container selection.
+
 ### Step 4: Private accounts: prepare the network
 
 Work through these with the Azure and Fabric administrators, following [Configure mirroring for Azure Cosmos DB accounts with network restrictions](https://learn.microsoft.com/fabric/mirroring/azure-cosmos-db-private-network):
 
 1. Keep the private endpoint and the `privatelink.documents.azure.com` DNS zone, and make sure the gateway's network resolves the account to it.
-2. Use a workspace on an active capacity in the same region as the account. Note the workspace ID from the `/groups/<workspace-id>/` part of its URL.
+2. Check that the capacity supports the VNet data gateway. Note the trusted workspace ID from the `/groups/<workspace-id>/` part of its URL.
 3. Register the `Microsoft.PowerPlatform` resource provider in the subscription.
 4. Create a dedicated subnet of `/27` or larger, delegated to `Microsoft.PowerPlatform/vnetaccesslinks`, with routes to the private endpoint and no other resources.
 5. Give the subnet outbound access to `login.microsoftonline.com` through a NAT gateway, not default outbound access.
-6. Complete the role assignments from Step 2, move key-based applications to Entra ID, then disable local authentication.
-7. Add the `EnableFabricNetworkAclBypass` capability with the guide's command that keeps existing capabilities; the Azure CLI `--capabilities` option replaces the whole list.
-8. Add your tenant and workspace as a trusted resource under Network ACL bypass. List the existing entries first and keep them.
 
 For a VNet service endpoint instead of a private endpoint, leave public access on **Selected networks**, enable the `Microsoft.AzureCosmosDB` service endpoint on the gateway subnet, and add that subnet to the account's virtual-network rules. Keep the OAuth, role and bypass steps, and do not disable public access.
 
@@ -178,7 +185,7 @@ For a VNet service endpoint instead of a private endpoint, leave public access o
 
 ### Step 6: Private accounts: create and start the mirror
 
-The mirrored-database wizard cannot select a gateway connection, so create the item with the REST API. Do not fall back to a cloud connection.
+The mirrored-database wizard cannot select a gateway connection, so create the item with the REST API on this path. A cloud connection is the separate account-firewall path, not a way to reuse the gateway.
 
 1. Find the connection's GUID, not its display name. If several connections match, check the gateway and endpoint.
 2. Get a token for the Fabric API, and keep it out of logs:
@@ -249,7 +256,7 @@ CROSS APPLY OPENJSON(o.items)
 ```
 
 - Check nulls, numbers, mixed-case property names and missing properties with a separate sample.
-- If Spark shows a row that the SQL analytics endpoint does not, metadata sync is behind: check `sys.dm_db_external_tables_log_status` and refresh, as in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md). For Spark, add the mirror to a lakehouse (**Get data** > **New shortcut** > **Microsoft OneLake**) and use a notebook.
+- If Spark shows a row that SQL does not, check query access and endpoint metadata sync. Use Explorer **Refresh**; on endpoints using new metadata sync (V2), check `sys.dm_db_external_tables_log_status`. See [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md). For Spark, add the mirror to a lakehouse (**Get data** > **New shortcut** > **Microsoft OneLake**) and use a notebook.
 - If TTL matters to you, prove the behaviour once with a short-TTL test container.
 - The **Source database** view reads the live account and uses request units (Figure 24.4), so do not use it to check freshness.
 
@@ -293,11 +300,11 @@ Two support conflicts remain. The [Cosmos DB FAQ](https://learn.microsoft.com/fa
 
 - Watch each container in **Monitor replication** ([Monitoring a Mirrored Database](../part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md)). **Running with warning** works but needs attention; **Stopping**, **Stopped**, **Failed** and **Error** need action.
 - Bursts of updates and deletes can briefly delay replication.
-- Stopping replication keeps the OneLake data, but there is no pause. For one stuck container, deselect and reselect it instead of restarting the whole mirror.
+- Stopping replication keeps the OneLake data, but there is no pause. For one stuck container, deselect and reselect it instead of restarting the whole mirror. If you used the account-firewall path and restored the original rules, container changes require the setup allowlist again.
 
 ### Cost
 
-- Replication compute is free, and mirrored storage is free up to your capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+- On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 - The 7-day backup tier is free when you enable it for mirroring; the 30-day tier is billed at Azure's price.
 - SQL, Spark and Power BI queries use Fabric capacity, not request units.
 - The source explorer, validation queries and Spark write-back to Cosmos DB use request units.
@@ -329,6 +336,7 @@ A continuous-backup restore **into a new account** does not restore network sett
 | Gateway OAuth fails with an invalid-token error | No outbound route to Microsoft Entra ID, or DNS problems | Check the NAT gateway, `login.microsoftonline.com` and DNS. |
 | The wizard cannot select the gateway connection, or the mirror stays empty | Portal limitation, or missing source details in the REST definition | Create the item with REST and the guide's complete definition; verify the connection GUID and source database. |
 | Gateway test passes but replication will not start | Missing ACL bypass, trusted workspace ID or data-plane roles | Check `EnableFabricNetworkAclBypass`, the workspace resource ID and the roles. |
+| The portal cannot test the connection, list databases or change containers on the account-firewall path | Required service IPs are not allowed for setup | Check the region and the guide's DataFactory and PowerQueryOnline allowlist; use the gateway path instead if policy does not allow the firewall changes. |
 | **Last refreshed** does not change | No source changes since the last sync | Make a test change. |
 
 ## Cosmos DB in Microsoft Fabric
@@ -381,8 +389,8 @@ Cross-database queries can join Cosmos DB tables with other databases in the sam
 
 ### Limits to plan for
 
-- The [Cosmos DB in Fabric limitations](https://learn.microsoft.com/fabric/database/cosmos-db/limitations#data) warn that JSON strings over 8 KB are truncated in its SQL analytics endpoint, with the error `JSON text is not properly formatted. Unexpected character '"' is found at position`. Read large documents with Spark, and test longer strings before you rely on them; do not import the external connector's 2 MB limit.
-- Private Link is not supported at the item level; tenant-level Private Link protects access to Fabric itself.
+- The [Cosmos DB in Fabric limitations](https://learn.microsoft.com/fabric/database/cosmos-db/limitations#data) warn that JSON strings over 8 KB are truncated in its SQL analytics endpoint, with the error `JSON text is not properly formatted. Unexpected character '"' is found at position`. The [general mirroring troubleshooting guide](https://learn.microsoft.com/fabric/mirroring/troubleshooting#some-of-the-data-in-my-column-appears-to-be-truncated) lists 2 MB for newer native Cosmos DB tables. The guides disagree: plan for 8 KB and test your item and endpoint before relying on longer strings, or read large documents with Spark.
+- The [native database limitations](https://learn.microsoft.com/fabric/database/cosmos-db/limitations#private-link-support) do not support Private Link. Fabric tenant-level ingress controls do not establish Private Link support for the native Cosmos DB endpoint.
 - Customer-managed keys are not available.
 - A database holds up to 25 containers by default; a support ticket can raise this.
 
@@ -398,7 +406,7 @@ See [Cosmos DB in Fabric limitations](https://learn.microsoft.com/fabric/databas
 | Latency | Near real time; minutes for large volumes | Near real time; typically seconds |
 | Source billing | Azure request units and backup tier; mirroring itself uses no request units | Fabric capacity units |
 | Authentication | Read-write key or Entra ID | Entra ID only |
-| Private networking | VNet data gateway route | Tenant-level Private Link only |
+| Private networking | Account firewall with trusted workspace, or VNet data gateway with trusted workspace and REST | Private Link not supported for the native database |
 | CI/CD | No built-in support for the mirror | Deployment pipelines and Git integration |
 | Large JSON in the SQL analytics endpoint | Up to 2 MB in tables created after 18 November 2025 | Plan for truncation above 8 KB |
 

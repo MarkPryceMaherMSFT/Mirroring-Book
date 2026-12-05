@@ -18,7 +18,7 @@ Dremio is a lakehouse platform whose projects serve Apache Iceberg tables throug
 | Gateway | Not supported: the project and all table storage must be publicly reachable |
 | Publishing identity | Not applicable; Fabric signs in with a personal access token (PAT) or **Organizational account** |
 | Key limits | 500 tables per item; Iceberg tables with Parquet files; a recreated table name is not mirrored |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -34,12 +34,12 @@ To read the files, Dremio hands Fabric short-lived storage credentials (credenti
 
 ### Go/no-go checks
 
-- **Edition:** Microsoft's guide asks for a Dremio project name, which fits Dremio Cloud. Test self-managed Dremio before you rely on it.
-- **Tables:** plan on Iceberg tables in the project's own catalog. Test views, Reflections and tables from other connected sources first.
+- **Edition:** Microsoft's [tutorial](https://learn.microsoft.com/fabric/mirroring/catalog-mirroring/dremio-tutorial) uses a named Dremio project. Follow the Dremio Cloud workflow; the guide does not establish support for self-managed Dremio.
+- **Tables:** start with an Iceberg table in the project's own catalog. Views and Reflections are not Iceberg source tables. Support for tables in other catalogs connected to Dremio is not established by the tutorial.
 - **Network:** the project and all table storage are reachable over the public internet.
 - **Credential:** you can rotate a PAT at least every 180 days, or sign in with **Organizational account**.
 - **Fabric region:** OneLake cannot virtualise Iceberg tables in Qatar Central or Norway West, or with Private Link on the tenant or workspace.
-- **Scale:** fewer than 500 tables, including tables that automatic sync adds later.
+- **Scale:** at most 500 tables, including tables that automatic sync adds later.
 
 ### Owners
 
@@ -51,7 +51,7 @@ To read the files, Dremio hands Fabric short-lived storage credentials (credenti
 
 ### Pre-check the tables
 
-Run this in Dremio as the project owner. Tables you plan to mirror should show `ICEBERG`; views do not appear.
+Run this in Dremio as the project owner. Tables you plan to mirror should show `ICEBERG` in [`sys.project."tables"`](https://docs.dremio.com/dremio-cloud/sql/system-tables/tables/). This inventory does not show whether an Iceberg table is eligible for credential vending.
 
 ```sql
 SELECT path, table_name, format_type
@@ -70,21 +70,15 @@ ORDER BY table_name;
 
 ### Step 1: Create the reader role and grants
 
-An organisation admin creates the role, and an object owner runs the grants.
+An organisation admin creates the role and assigns it to the dedicated connection user.
 
 ```sql
--- Replace the role, user, catalog, folder and table names.
+-- Replace the role and user names.
 CREATE ROLE fabric_reader;
 GRANT ROLE fabric_reader TO USER "fabric.reader@contoso.com";
-GRANT USAGE ON PROJECT TO ROLE fabric_reader;
-GRANT USAGE ON CATALOG my_catalog TO ROLE fabric_reader;
-GRANT USAGE ON FOLDER my_catalog.sales TO ROLE fabric_reader;
-GRANT SELECT ON FOLDER my_catalog.sales TO ROLE fabric_reader;
--- Or table by table:
--- GRANT SELECT ON TABLE my_catalog.sales.orders TO ROLE fabric_reader;
 ```
 
-Grant **USAGE** on every folder in the path. The [privileges guide](https://docs.dremio.com/dremio-cloud/security/privileges/) requires it, but the [GRANT reference](https://docs.dremio.com/dremio-cloud/sql/commands/grant-to-role/) omits it from the folder privilege list. Have the Dremio admin validate those grants before use; do not substitute **ALL**. Avoid project-wide **SELECT** when only some tables are approved.
+Have the Dremio admin set **USAGE** on the project and the required access along the catalog path, then grant **SELECT** on the approved tables. The [privileges guide](https://docs.dremio.com/dremio-cloud/security/privileges/) requires **USAGE** on every folder in the path, but the [GRANT reference](https://docs.dremio.com/dremio-cloud/sql/commands/grant-to-role/) omits it from the folder privilege list. Use the Cloud privileges UI where those grants are exposed and confirm that the connection user can see and read the pilot table. If the required privilege is not exposed, ask the Dremio admin to confirm the supported grant rather than substituting **ALL** or project-wide **SELECT**.
 
 ### Step 2: Confirm storage access
 
@@ -100,7 +94,7 @@ Skip this step if the connection will use **Organizational account**.
 4. Select **Generate** and store the token in your secret store. Dremio shows it only once.
 5. Put the expiry date in the handover record and a shared calendar.
 
-A PAT carries all of its user's privileges, so give the connection user only the reader role. Dremio recommends OAuth tokens over PATs for most uses. Prefer **Organizational account** where your project accepts Microsoft Entra sign-in.
+A PAT acts with its user's effective privileges, so check other roles and direct grants too. Dremio recommends OAuth tokens over PATs for most uses. For Fabric, use **Organizational account** only when the signed-in identity is associated with the Dremio project; the wizard does not document accepting an arbitrary OAuth token.
 
 ### Step 4: Create the mirrored Dremio catalog
 
@@ -188,7 +182,7 @@ When a table will not read, find the first check that fails.
 | A working connection fails to sign in | The PAT expired or was deleted, or its user was deactivated | Generate a new PAT as that user and update the connection |
 | A namespace or table is missing from **Choose data** | No **USAGE** on a folder in the path, or no **SELECT** | Grant **USAGE** on every folder in the path and **SELECT** on the tables |
 | A dataset never appears | It is a view, a Reflection or not an Iceberg table | Run the pre-check; mirror the underlying Iceberg table |
-| Tables are listed but queries fail | Storage is not publicly reachable, or Dremio cannot vend credentials for it | Fix reachability and the catalog's storage settings, not admin rights |
+| Tables are listed but queries fail | Storage is not reachable, credential vending failed, or conversion or reader access failed | Check vending and reachability first, then the conversion log and consumer permissions |
 | A recreated table never appears | It reuses a dropped table's name | Use a new table name |
 | The item fails after OAP is turned on | The Dremio connection type is not allowed | Allow it in the data connection rules |
 

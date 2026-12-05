@@ -18,7 +18,7 @@ The AWS Glue Data Catalog is Amazon's managed catalog for data in Amazon S3, oft
 | Gateway | Not supported: the Glue endpoint and S3 locations must be publicly reachable |
 | Publishing identity | Not applicable; Fabric signs in with an IAM user's access key |
 | Key limits | 500 tables per item; Iceberg tables only; Lake Formation row, column and cell filters are not enforced |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -32,12 +32,12 @@ Fabric connects to the AWS Glue Iceberg REST endpoint in one AWS Region with an 
 
 ### Go/no-go checks
 
-- **IAM user keys:** your AWS organisation allows a long-lived IAM user access key. Microsoft documents one authentication kind, **Access Key**, with no role ARN, trust policy or external ID. Many organisations block user keys, so ask AWS security first.
+- **IAM user keys:** your AWS organisation must allow an IAM user access key. The [AWS Glue endpoint](https://docs.aws.amazon.com/glue/latest/dg/connect-glu-iceberg-rest.html) also supports OAuth bearer tokens for compatible clients, but the [Fabric connector](https://learn.microsoft.com/fabric/mirroring/catalog-mirroring/aws-glue-tutorial#configure-aws-authentication) documents only access key ID and secret access key. It does not document OAuth, an IAM role ARN or an external ID. If user keys are blocked, do not assume the AWS endpoint's other authentication options work in Fabric.
 - **Format:** the tables are Apache Iceberg, not Hive, CSV, JSON or plain Parquet.
 - **Iceberg version:** AWS serves v1 and v2 tables, but OneLake supports v2 (and part of v3). Test or upgrade v1 tables.
 - **Network:** the regional Glue endpoint and every S3 location are reachable over the public internet.
 - **Fabric region:** OneLake cannot virtualise Iceberg tables in Qatar Central or Norway West, or with Private Link on the tenant or workspace.
-- **Scale:** fewer than 500 tables, including tables that automatic sync adds later.
+- **Scale:** at most 500 tables, including tables that automatic sync adds later.
 
 ### Owners
 
@@ -52,7 +52,7 @@ Fabric connects to the AWS Glue Iceberg REST endpoint in one AWS Region with an 
 In this list, Iceberg tables show `ICEBERG`; other tables will not mirror. Also record the account ID, the Region and every bucket that holds table files.
 
 ```bash
-aws glue get-tables --region us-east-1 --database-name sales \
+aws glue get-tables --region us-east-1 --catalog-id 123456789012 --database-name sales \
   --query "TableList[].[Name, Parameters.table_type]" --output table
 ```
 
@@ -111,17 +111,17 @@ Create a dedicated IAM user and attach this policy: Microsoft's tutorial policy 
 }
 ```
 
-To scope the Glue statement, replace `"*"` with `arn:aws:glue:<region>:<account-id>:catalog`, `arn:aws:glue:<region>:<account-id>:database/<database>` and `arn:aws:glue:<region>:<account-id>:table/<database>/*`. Glue checks all three on every table call. Retest discovery afterwards.
+For the default Data Catalog, narrow the Glue statement to `arn:aws:glue:<region>:<account-id>:catalog`, the approved database ARNs (`...:database/<database>`) and the approved table ARNs (`...:table/<database>/<table>`). [Glue also checks ancestor permissions](https://docs.aws.amazon.com/glue/latest/dg/glue-specifying-resource-arns.html); a table ARN alone is not enough. Retest catalog discovery and reads after narrowing the grants.
 
 ### Step 2: Grant Lake Formation access
 
 Skip this step if Lake Formation does not govern the catalog.
 
 1. Agree full-table exposure with the data owner. Fabric does not enforce Lake Formation row, column or cell filters, and the key reads S3 directly. Leave out tables that consumers may only partly see, or rebuild the filter with OneLake security ([Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md)).
-2. Open **Permissions** › **Data permissions** › **Grant**. Choose the IAM user under **IAM users and roles**, then **Named data catalog resources**.
+2. In Lake Formation, open **Permissions** › **Data permissions** › **Grant**. Choose the IAM user under **IAM users and roles**, then **Named data catalog resources**.
 3. Grant **Describe** on each approved database and **Select** on the approved tables with **All data access**. Leave **Grantable permissions** clear.
 
-**Describe** alone exposes only metadata. Leave cross-account, Lake Formation tag (LF-Tag) and hybrid-access setups to the Lake Formation admin, and never grant `lakeformation:*`.
+**Describe** alone exposes only metadata. Lake Formation access does not replace the connector's separate IAM permissions on S3 and KMS. Leave cross-account, Lake Formation tag (LF-Tag) and hybrid-access setups to the Lake Formation admin, and never grant `lakeformation:*`.
 
 ### Step 3: Allow KMS decryption
 
@@ -172,7 +172,7 @@ UPDATE sales.fabric_probe SET note = 'updated' WHERE id = 1;
 DELETE FROM sales.fabric_probe WHERE id = 1;
 ```
 
-With automatic sync off, include the probe in the item's table selection first. The test passes when the probe table appears and each change reaches the SQL analytics endpoint. A missing object points to scope, Region, account ID, IAM or Lake Formation; an unreadable one points to S3 or KMS.
+With automatic sync off, include the probe in the item's table selection first. Athena creates V2 tables and uses [position deletes for `UPDATE` and `DELETE`](https://docs.aws.amazon.com/athena/latest/ug/querying-iceberg-updating-iceberg-table-data.html), which OneLake can translate. The test passes when the table appears and each change reaches the SQL analytics endpoint. For a table that lists but cannot be read, check S3 and KMS first, then the conversion log and Fabric reader access.
 
 ## Limits and data types
 
@@ -205,7 +205,7 @@ Rotating, deactivating or deleting the key stops metadata sync until the connect
 
 ### Cost notes
 
-Queries use Fabric capacity and read from S3 over the internet, so AWS bills S3 requests, data transfer out, Glue requests and KMS requests. The full cost model is in [Catalog Federation: Mirroring Metadata, Not Data](25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md).
+Queries consume Fabric capacity. Budget for S3 requests and any data transfer out, along with applicable Glue and KMS charges. The full cost model is in [Catalog Federation: Mirroring Metadata, Not Data](25%20-%20Catalog%20Federation%20-%20Mirroring%20Metadata%2C%20Not%20Data.md).
 
 ### Handover record
 

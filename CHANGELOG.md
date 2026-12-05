@@ -6,6 +6,13 @@ Microsoft Learn remains the authoritative source for current product availabilit
 
 Entries from the drafting period use the chapter numbers of their time; their links lead to the current chapter files. [About the First Edition](docs/whats-new.md) maps draft chapter numbers to the first edition.
 
+## 5 December 2026 (Technical Corrections)
+
+- Clarified [mirroring costs](docs/part-1-concepts/11%20-%20Cost%20and%20Capacity.md#on-demand-billing): F0 bills core replication compute and replica storage; the included storage allowance applies to eligible replicas on provisioned capacity.
+- Distinguished [tenant- and workspace-level Private Link support](docs/appendix/gateway-reference.md) and clarified how Azure SQL Database publishes to a workspace with restricted inbound access.
+- Updated [monitoring](docs/part-1-concepts/06%20-%20Monitoring%20a%20Mirrored%20Database.md) and [REST API](docs/part-1-concepts/07%20-%20Automating%20Mirroring%20with%20the%20REST%20API.md) guidance. The health example checks reported errors and table status rather than treating a running mirror as proof that the data is current.
+- Refreshed selected source guides and retained caveats where public docs disagree. These corrections are based on public documentation, not live tenant testing.
+
 ## 4 December 2026 (Practical Mirroring Guidance)
 
 - Added [endpoint and workspace MD Sync assessment](docs/part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md#assess-one-endpoint-or-a-workspace), targeted refresh with per-table results, and a trace from the source commit to the SQL or Power BI consumer.

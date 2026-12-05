@@ -18,7 +18,7 @@ Oracle Database runs on-premises, on virtual machines, in Oracle Cloud Infrastru
 | Gateway | Always: a standard-mode on-premises data gateway, build 3000.282.5 or later. VNet data gateways are not supported |
 | Publishing identity | Not applicable; Oracle access uses a Basic-authentication sync user |
 | Key limits | Primary key or unique index; table names under 30 characters; 1,000 tables; no LOBs, `XMLTYPE`, `LONG` or plain `TIMESTAMP` |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -34,7 +34,7 @@ Three things follow:
 - **LogMiner needs archived redo.** Logs purged before the publisher reads them force a reseed.
 - **The load lands on Oracle and the gateway.** Oracle is a pull source; see [How Data Moves: Push, Pull and Shortcuts](../part-1-concepts/03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md).
 
-Microsoft supports Oracle 10 and later with LogMiner in each environment listed above. Oracle Autonomous Database is not on that list, so confirm with Microsoft before you plan on it. The database must be writable, because LogMiner does not work on a read-only standby. Oracle desupported LogMiner's `CONTINUOUS_MINE` option in 19c, not LogMiner itself. If a gateway is not an option, see [Choosing a Solution](../part-3-open-mirroring/43%20-%20Choosing%20a%20Solution.md) for Open Mirroring alternatives.
+Microsoft supports Oracle 10 and later with LogMiner in each environment listed above. Oracle Autonomous Database is not on that list, so confirm with Microsoft before you plan on it. Fabric requires a writable source; a read-only standby is not supported. Oracle [desupported LogMiner's `CONTINUOUS_MINE` option in 19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/arpls/DBMS_LOGMNR.html), not LogMiner itself. If a gateway is not an option, see [Choosing a Solution](../part-3-open-mirroring/43%20-%20Choosing%20a%20Solution.md) for Open Mirroring alternatives.
 
 ## Before you start
 
@@ -314,7 +314,7 @@ ORDER BY PROBE_ID;
 
 - Record commit and arrival times as your baseline latency.
 - **Rows replicated** counts operations, not rows. For busy tables, compare `COUNT(*)` on both sides for a stable key range.
-- If the monitor shows a change that the endpoint does not, run `SELECT * FROM sys.dm_db_external_tables_log_status;` in the endpoint; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
+- If the change is in OneLake but not in SQL, check metadata sync. On an endpoint using new metadata sync (V2), run `SELECT * FROM sys.dm_db_external_tables_log_status;`. Explorer **Refresh** works with either version; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
 - After sign-off, remove the probe tables from the mirror, which deletes their OneLake data, and drop them.
 
 ## Limits and data types
@@ -351,7 +351,7 @@ ORDER BY PROBE_ID;
 
 ### Cost
 
-Fabric's replication compute is free, and mirrored storage is free up to your capacity's allowance; queries use capacity as normal. Budget for the gateway VMs, archive storage, and extra CPU and I/O on Oracle. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance; queries use capacity as normal. Budget for the gateway VMs, archive storage, and extra CPU and I/O on Oracle. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 
 ## Troubleshoot
 

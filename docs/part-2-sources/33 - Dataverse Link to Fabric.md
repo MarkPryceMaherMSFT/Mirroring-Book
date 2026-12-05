@@ -18,7 +18,7 @@ Microsoft Dataverse stores the data behind Power Apps and many Dynamics 365 apps
 | Gateway | Not needed |
 | Publishing identity | Not applicable: Dataverse writes the replica. Shortcut reads use the link's connection; workspace identity is recommended |
 | Key limits | One Fabric workspace per environment; no more than 2,000 change-tracked tables; read-only shortcuts |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -26,7 +26,7 @@ Link to Fabric is application-managed (see [Types of Mirroring in Fabric](../par
 
 1. You choose tables in Power Apps. Each one needs **Track changes** turned on.
 2. Dataverse builds a Delta Parquet replica of those tables in Dataverse-managed storage, in the environment's region, charged to Dataverse database capacity.
-3. Dataverse generates a lakehouse in your workspace with a read-only shortcut per table, a SQL analytics endpoint and a Power BI semantic model.
+3. The link creates a lakehouse in your workspace with a read-only shortcut per linked table and a SQL analytics endpoint. Check whether a Power BI semantic model was created before you depend on it.
 4. As records change, Dataverse refreshes the replica, and SQL, Spark and Power BI see the changes through the shortcuts.
 
 ![Dataverse tables flow through low-latency sync into a Dataverse-managed Delta Parquet replica, which shortcuts expose in a Fabric lakehouse for SQL, Spark and Power BI.](../assets/diagrams/edition-2/dataverse-link.png)
@@ -57,14 +57,14 @@ Existing Azure Synapse Link profiles with **Enable Parquet/Delta lake** turned o
 | Owner | Prepares |
 | --- | --- |
 | Dataverse administrator | System Administrator role, tables, application user, capacity headroom |
-| Fabric workspace and capacity administrators | Workspace identity, connection, Capacity Contributor |
+| Fabric workspace and capacity administrators | Workspace identity, rights to manage Fabric connections, Capacity Contributor |
 | Fabric administrator | Tenant settings |
 | Data and security owner | Approval of the replica and of Fabric access |
 
 Then work through this checklist:
 
 1. **Capacity:** an F or P capacity, or a Fabric trial; Premium Per User is not enough. Use a shared workspace, not My workspace.
-2. **Setup user:** System Administrator in Dataverse, workspace Admin, and Capacity Contributor or capacity administrator on the workspace's capacity, even if the workspace is already assigned to it. If the wizard creates the workspace, you also need Power BI Capacity Administrator access.
+2. **Setup user:** System Administrator in Dataverse, workspace Admin, and Capacity Contributor or capacity administrator on the workspace's capacity, even if the workspace is already assigned to it. You also need rights to manage Fabric connections. If the wizard creates the workspace, the setup guide calls for Power BI Capacity Administrator access.
 3. **Tenant settings:** enable **Users can create Fabric items**, **Users can access data stored in OneLake with apps external to Fabric** and, if the wizard creates the workspace, **Create workspaces**. Scope them to a security group.
 4. **Environment setting:** in the Power Platform admin center, select **Manage → Environments**, your environment, then **Settings → Product → Features**. The **Microsoft Fabric** setting must allow linking, which is the default.
 5. **Region:** the workspace can be in another region or geography, but the replica stays in the environment's region, so get residency approval.
@@ -107,11 +107,11 @@ If policy forbids inbound access from all networks, agree an exception with the 
 1. Start in a sandbox or developer environment, and keep the workspace private until the reader tests in [Verify](#verify) pass.
 2. Agree the tables with the data owner, including system and add-in tables that cannot be removed.
 3. For each table, open it under **Tables** in Power Apps, select **Properties → Advanced options** and turn on **Track changes**. This cannot be undone, so do not enable it everywhere.
-4. Check the exclusions. Untracked tables are not supported; elastic tables are, once tracked. `post`, `postcomment`, `postlike`, `postregarding` and `postrole` cannot sync.
+4. Check the exclusions. Untracked tables are not supported; elastic tables are, once tracked. `post`, `postcomment`, `postlike`, `postregarding` and `postrole` are not eligible for normal sync. They can appear with long-term retention, but that does not make them eligible for incremental sync.
 
 ### Step 2: Create the workspace identity and application user
 
-Workspace identity is the recommended choice: there is no secret to rotate, and nothing breaks when someone leaves.
+Workspace identity is recommended: there is no secret to rotate, and the connection does not depend on an employee's account.
 
 1. In Fabric, as workspace Admin, select **Workspace settings → Workspace identity → + Workspace identity**. Note its name and application ID.
 2. In the Power Platform admin center, select **Manage → Environments**, your environment, then **Settings → Users + permissions → Application users**.
@@ -125,7 +125,7 @@ The application user can be unlicensed. Every shortcut read uses it, so [secure 
 1. In Power Apps, select the environment, then **Link data** (under **More** if it is hidden).
 2. Select **+ New link → Link data via Fabric**. **Tables → Analyze → Analyze in Fabric** opens the same wizard.
 3. On **Getting started**, resolve any failed check.
-4. On **Setup Configuration** (Figure 33.2), select the workspace, create the connection with **Workspace identity**, wait for the success message and select **Next**. A service principal (added as an application user) or an organisational account also works, but an account breaks when its owner leaves.
+4. On **Setup Configuration** (Figure 33.2), select the workspace, create the connection with **Workspace identity**, wait for the success message and select **Next**. Other documented options are **Service Principal** (onboard it as a Dataverse application user, then provide the tenant ID, client ID and credential) and **Organizational Account** (the connection can break if the account is disabled or its credentials expire).
 5. On **Select Tables** (Figure 33.3), clear tables you have not approved, and add finance and operations tables, which are never preselected.
 6. On **Review and create**, select **Finish**. The link appears under **Fabric Links** and opens **Manage tables**.
 
@@ -139,12 +139,12 @@ The application user can be unlicensed. Every shortcut read uses it, so [secure 
 
 ### Step 4: Share the connection
 
-Other operators need the connection to add tables or run **Refresh Fabric tables**. In Fabric, open **Settings → Manage connections and gateways → Connections**, find the link's Dataverse connection and select **… → Manage users**. Give operators **Owner** and data consumers **Reader**.
+Other operators need access to the connection to add tables or run **Refresh Fabric tables**. In Fabric, open **Settings → Manage connections and gateways → Connections**, find the link's Dataverse connection and select **… → Manage users**. Reserve **Owner** for operators who manage the connection. For consumers who need connection access, the [Link to Fabric guide](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-to-data-platform#share-the-data-connection-with-other-users) calls for **Reader**. Grant Fabric item permissions separately.
 
 ## Verify
 
 1. In **Manage tables**, wait for each table to show **Active**. Shortcuts show as **Unidentified** until initial sync ends, which can take over an hour for large tables.
-2. Select **View in Microsoft Fabric** and check the lakehouse, shortcuts, SQL analytics endpoint and semantic model.
+2. Select **View in Microsoft Fabric** and check the lakehouse, shortcuts, SQL analytics endpoint and any semantic model you use.
 3. In the SQL analytics endpoint, read some rows and check freshness, using the names your endpoint shows:
 
 ```sql
@@ -164,9 +164,9 @@ ORDER BY SinkModifiedOn DESC;
 
    `modifiedon` is the source change time and `SinkModifiedOn` the latest replica write, not necessarily first arrival. Repeated finance and operations syncs and cascading changes can inflate this gap. Some system tables, such as `systemuser`, do not update `modifiedon` for every change.
 
-1. Have the source owner create, update and delete a synthetic record in the app, and check each change in Fabric. Do not treat 60 minutes as a ceiling: the [latency-planning guide](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-plan-latency) includes multi-hour lag at very high load. Its figures are observations, not a service level. Measure in a user acceptance test (UAT) environment with production-like load before production; installs, upgrades, batch runs and CDF can increase latency.
+1. Have the source owner create, update and delete a synthetic record in the app, and check each change in Fabric. Do not treat 60 minutes as a ceiling: the [latency-planning guide](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-plan-latency) includes multi-hour lag at very high load. Its figures are observations, not a service level. In a user acceptance test (UAT) environment, measure representative tables after the first backfill, under steady and peak loads. Measure shortcut freshness separately from when changes become queryable through the SQL analytics endpoint.
 2. Repeat the reads as an intended reader and as a user who should be denied, on every path you will expose.
-3. Where it is available, check table sync health in the Link to Fabric monitoring dashboard (in preview).
+3. Where available, check connection and table sync health separately in the [monitoring dashboard](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-monitoring-dashboard). The preview is for low-latency links only; displayed row-count estimates are not a pass/fail check.
 
 Refer to the lakehouse by ID, never by parsing its display name, which can change.
 
@@ -190,8 +190,8 @@ Low-latency sync changes the data shape. Check downstream code for:
 
 | Change in Dataverse | Result in Fabric |
 | --- | --- |
-| Add a column | Appears after **Refresh Fabric tables** and the next data change; allow up to an hour |
-| Delete a column | The column stays; new values are null |
+| Add a column | Allow up to an hour for metadata to propagate. The setup guide recommends **Refresh Fabric tables** and a subsequent table change if the new column is missing; the FAQ says source sync can catch up without intervention |
+| Delete a column | The column stays and later syncs send null. Values on rows not yet updated might remain |
 | Change a column's type or precision | Not supported and can cause permanent failures; remove and re-add the table |
 
 ## Operate
@@ -209,15 +209,15 @@ Fabric readers do not inherit Dataverse security. Every read uses the connection
 
 ### Add and remove tables
 
-In **Manage tables**, add a table to start its initial sync, then select **Refresh Fabric tables** to create its shortcut. To remove a table, clear it, select **Save** and then **Confirm**. Sync stops and the shortcut goes, but the Dataverse table stays; this is not a documented physical-purge procedure. Some system and add-in tables cannot be removed.
+In **Manage tables**, add a table to start its initial sync, then select **Refresh Fabric tables** to create its shortcut. To remove a table, clear it, select **Save** and then **Confirm**. Sync stops and the shortcut goes, but the source table stays. The setup guide also describes removing the replica from internal storage; that is not a guarantee of physical purge or when reported capacity usage will fall. Some system and add-in tables cannot be removed.
 
 ### Change the connection
 
 Use **Update connection** when a connection breaks or must change, for example when its owner leaves or you move to workspace identity. Sync carries on, so do not unlink and relink.
 
 1. In **Link data → Fabric Links**, open your link and select **Update connection**.
-2. Choose or create a connection, using **Workspace identity** where available (set it up as in [Step 2](#step-2-create-the-workspace-identity-and-application-user)).
-3. Select **Save Connection**.
+2. Choose or create a connection for the same Dataverse environment, using **Workspace identity** where available (set it up as in [Step 2](#step-2-create-the-workspace-identity-and-application-user)).
+3. Select **Save Connection** and check that the shortcuts are readable. If access remains broken, contact support rather than relinking.
 
 If **Migrate now** is showing, Update connection can remove the existing shortcuts, so migrate straight afterwards or ask Microsoft support to restore them. Do not delete a workspace identity in Microsoft Entra ID while a link uses it.
 
@@ -235,7 +235,7 @@ Prepare:
 1. Make sure the link works, because migration fixes nothing. Repair a broken connection with [Update connection](#change-the-connection).
 2. Use an account with link-creation rights, and confirm the finance and operations builds if you link those tables.
 3. Use lineage view to list dependent items, and check them against the data-shape changes in [Limits and data types](#limits-and-data-types).
-4. Migrate a non-production environment first. If you report on long-term retained data through the shortcuts, check that it still appears.
+4. Migrate a non-production environment first. If you report on long-term retained data through the shortcuts, verify it separately. The setup guide warns that an unlink/relink to low-latency sync can expose only live data through the shortcuts; it does not delete retained data from Dataverse. Do not assume the documented relink behaviour is a promise about what **Migrate now** exposes.
 
 Migrate:
 
@@ -255,11 +255,13 @@ Low-latency sync can keep a Delta change data feed (CDF) of Dataverse changes fo
 
 ### SQL analytics endpoint refresh
 
-Shortcuts can be current while the SQL analytics endpoint lags. Use `sys.dm_db_external_tables_log_status` on new metadata sync, or the endpoint's **Refresh** on either version, as described in [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md); **Refresh Fabric tables** repairs shortcuts, not the endpoint. Do not unlink to adopt new metadata sync. Have an administrator assess upgrade eligibility and test a non-production link first.
+Shortcuts can be current while the SQL analytics endpoint lags. Use `sys.dm_db_external_tables_log_status` on new metadata sync, or the endpoint's **Refresh** on either version, as described in [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md); **Refresh Fabric tables** repairs shortcuts, not the endpoint.
+
+Changing the endpoint's metadata sync is separate from changing the Dataverse sync engine. [Fabric's endpoint guidance](https://learn.microsoft.com/fabric/data-engineering/sql-analytics-endpoint-metadata-sync#upgrade-existing-sql-analytics-endpoints-to-new-metadata-sync) describes an in-place upgrade with a readiness check; the [Dataverse setup guide](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-to-data-platform#new-metadata-sync-for-sql-analytics-endpoint-preview) still describes V2 as a new-link preview. Check the endpoint version and confirm upgrade eligibility before attempting it on an existing link. Test outside production. Unlinking deletes the lakehouse and forces a new initial sync on relink; do not use it to troubleshoot freshness or recover a migration.
 
 ### Storage and cost
 
-The replica uses Dataverse **database** capacity, shown as entries such as `Account-Analytics` in the [Power Platform capacity report](https://learn.microsoft.com/power-platform/admin/capacity-storage). Fabric capacity pays for queries and downstream work, and Fabric Mirroring's free storage and replication compute do not apply. Below F64, Power BI report viewers need Pro or Premium Per User licences. Measure replica growth on a few tables before you widen the scope, and see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+The replica uses Dataverse **database** capacity, shown as entries such as `Account-Analytics` in the [Power Platform capacity report](https://learn.microsoft.com/power-platform/admin/capacity-storage). An `-Analytics` entry alone does not prove a Fabric link exists: installed apps can also create such entries, and their legacy CSV sync can use Dataverse **file** capacity. Microsoft [suggests budgeting roughly 10–15%](https://learn.microsoft.com/power-apps/maker/data-platform/fabric-link-plan-latency#plan-storage-and-costs) of the selected source data size for the additional replica, not as a guaranteed ratio. Link to Fabric does not charge for continuous replication compute, but it does not draw on Fabric Mirroring's storage allowance. Fabric capacity pays for queries and downstream work. Below F64, Power BI report viewers need Pro or Premium Per User licences. Measure your own storage use before widening the scope.
 
 ### Unlink
 

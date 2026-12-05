@@ -264,8 +264,8 @@ Snapshots and change-feed processing run against the database, so watch its reso
 
 ### Cost and capacity
 
-- Mirroring itself has no compute charge.
-- Mirrored storage is free up to a limit based on the capacity size; scaling the capacity down shrinks that allowance.
+- On provisioned Fabric capacity, core replication compute is free.
+- Eligible mirrored storage is included up to the provisioned capacity's allowance; scaling the capacity down shrinks that allowance.
 - The database's own compute is billed to the capacity.
 - While the capacity is paused, replication stops but OneLake storage is still billed.
 

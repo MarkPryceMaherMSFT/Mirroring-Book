@@ -6,19 +6,19 @@
 
 **Part index:** [Chapters in Part 2](readme.md)
 
-Google BigQuery is Google Cloud's serverless data warehouse. Fabric Mirroring keeps selected BigQuery tables current in OneLake as Delta tables, without pipelines. Fabric's replication is free, but the reads run in BigQuery, so part of the cost lands on your Google Cloud bill. For Iceberg tables in Google's lakehouse, use [Google Lakehouse Runtime Catalog](29%20-%20Google%20Lakehouse%20Runtime%20Catalog.md) instead; for custom extraction through Open Mirroring, see FabricBQSync in [Open-Source Project Profiles](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md).
+Google BigQuery is Google Cloud's serverless data warehouse. Fabric Mirroring keeps selected BigQuery tables current in OneLake as Delta tables, without pipelines. The reads run in BigQuery and can incur Google Cloud charges even if your Fabric capacity does not bill core replication. For Iceberg tables in Google's lakehouse, use [Google Lakehouse Runtime Catalog](29%20-%20Google%20Lakehouse%20Runtime%20Catalog.md) instead; for custom extraction through Open Mirroring, see FabricBQSync in [Open-Source Project Profiles](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md).
 
 ## At a glance
 
 | Item | Detail |
 | --- | --- |
-| Status | GA |
+| Status | [GA](https://learn.microsoft.com/fabric/mirroring/google-bigquery) (since August 2026) |
 | Mirroring type | Database mirroring |
 | How data moves | Pull: Fabric exports a snapshot through a Cloud Storage staging bucket, then polls BigQuery's `CHANGES` function |
 | Gateway | Not needed for direct access; an on-premises data gateway (build 3000.286.6 or later) or VNet data gateway is optional |
 | Publishing identity | Not applicable: Fabric reads with a Google service account and its JSON key |
 | Key limits | Regular tables only; tables without a primary key are insert-only; changes are readable only within the time travel window (seven days by default) |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -71,7 +71,8 @@ Change history affects every writer, not just Fabric. Agree these points with th
 - **DML on recently streamed rows fails.** DML statements, such as `UPDATE`, `DELETE` and `MERGE`, over recently streamed data fail once change history is on. Applications that stream rows and correct them soon afterwards will break.
 - **Multi-statement transactions block reads.** `CHANGES` cannot read a window in which one was committed to the table.
 - **BigQuery CDC tables are excluded.** `CHANGES` does not work on tables with BigQuery change data capture turned on.
-- **Partition expiration is not captured.** Rows in expired partitions stay in Fabric; partitions that you delete are captured.
+- **Partition expiration is not captured.** Do not rely on expiration to remove mirrored rows. BigQuery does capture explicit partition deletes.
+- **Fine-grained DML can add delete events.** Google documents extra delete events from `CHANGES` for `TRUNCATE TABLE`, `WRITE_TRUNCATE`, or some whole-partition deletes when fine-grained DML is enabled. Check the mirrored result on a pilot before relying on those operations.
 - **Some streams have inconsistent timestamps.** This affects the Storage Write API's pending and buffered streams, not the default and committed streams.
 - **Clones and snapshots start fresh.** They do not carry the source table's change history.
 - **It adds a small cost** for change metadata, more for tables with many changes or large deletes.
@@ -144,7 +145,7 @@ Put these permissions in a custom role for the service account. Grant all of the
 
 - Grant project, dataset-creation and job permissions at project level. Scope object permissions to the bucket, and `signBlob` to this service account.
 - Skip the optional permissions if the data owner turns on change history and you create the bucket.
-- BigQuery Admin and Storage Admin typically include all of these, but grant far more than mirroring needs.
+- BigQuery Admin and Storage Admin grant far more than mirroring needs and do not provide [`iam.serviceAccounts.signBlob`](https://docs.cloud.google.com/iam/docs/service-account-permissions#token-creator-role). Check the signing permission separately.
 - Tables that have ever had row-level access policies also need `bigquery.rowAccessPolicies.overrideTimeTravelRestrictions`. Column-level security hides history for columns the account cannot read.
 
 ### Step 4: Create the staging bucket
@@ -241,7 +242,7 @@ ORDER BY probe_id;
 ```
 
 - **Rows replicated** counts operations, not rows. Compare `COUNT(*)` on both sides instead, for a stable key range on busy tables.
-- If the monitor shows a change that the endpoint does not, run `SELECT * FROM sys.dm_db_external_tables_log_status;` in the endpoint; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
+- If the change is in OneLake but not in SQL, check metadata sync. On an endpoint using new metadata sync (V2), run `SELECT * FROM sys.dm_db_external_tables_log_status;`. Explorer **Refresh** works with either version; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
 - After sign-off, deselect the probe tables, which deletes their OneLake copies, and drop them.
 
 ### Read change history yourself
@@ -250,7 +251,7 @@ If a change is late, query change history as the mirroring service account, in t
 
 ```sql
 -- GoogleSQL: what CHANGES returns for a known change
-SELECT _CHANGE_TYPE, _CHANGE_TIMESTAMP
+SELECT _CHANGE_TYPE, _CHANGE_TIMESTAMP, _CHANGE_IS_FOR_UPDATE
 FROM CHANGES(
   TABLE `<PROJECT_ID>.<DATASET_ID>.<TABLE_NAME>`,
   TIMESTAMP '<START_UTC>',
@@ -259,7 +260,7 @@ FROM CHANGES(
 ORDER BY _CHANGE_TIMESTAMP;
 ```
 
-Use UTC times after change history was turned on, at most a day apart and inside the time travel window; the end is exclusive and cannot be in the future. If the change appears here but not in Fabric, the problem is in the mirror.
+Use UTC times after change history was turned on, at most a day apart and inside the time travel window; the end is exclusive and cannot be in the future. An update generates a `DELETE` for the old row (`_CHANGE_IS_FOR_UPDATE = TRUE`) and an `UPDATE` for the new row. If the change appears here but not in OneLake, check the mirror's status and polling window before restarting it.
 
 ## Limits and data types
 
@@ -293,7 +294,7 @@ Use UTC times after change history was turned on, at most a day apart and inside
 
 ### Cost on the Google side
 
-Fabric charges nothing for replication or ingress, and mirrored storage is free up to your capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md). Google bills for:
+On provisioned Fabric capacity, core replication compute and ingress are free, and eligible storage is included up to the capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md). Google bills for:
 
 - **Initial export:** compute to export each table, and staging storage.
 - **`CHANGES` polling:** compute, because each call processes all data written to the table in its window.

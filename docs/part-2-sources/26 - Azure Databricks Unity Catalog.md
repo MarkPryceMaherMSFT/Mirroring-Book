@@ -18,17 +18,17 @@ Azure Databricks is an analytics platform built on Apache Spark, and Unity Catal
 | Gateway | Not needed for a public workspace; VNet data gateway for a private one (on-premises data gateway not supported) |
 | Publishing identity | Not applicable: Fabric reads with the connection's organizational account or service principal |
 | Key limits | Delta only; no tables with row filters or column masks; one ADLS account per item behind a firewall |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
-Fabric reads the selected catalog's schemas and tables from Unity Catalog. It creates a **Mirrored Azure Databricks catalog** item with one shortcut per table and a read-only SQL analytics endpoint. Power BI can use the item in Direct Lake mode. Changes take from a few seconds to several minutes to appear.
+Fabric reads the selected catalog's schemas and tables from Unity Catalog. It creates a **Mirrored Azure Databricks catalog** item with one shortcut per table and a read-only SQL analytics endpoint. Power BI can use the item in Direct Lake mode. Changes take from a few seconds to several minutes to appear. The Fabric tutorial describes a "replicated copy", but the [Fabric overview](https://learn.microsoft.com/fabric/mirroring/azure-databricks) and [Databricks integration guide](https://learn.microsoft.com/azure/databricks/partners/bi/fabric-mirror) agree that only the catalog structure is mirrored; reads use shortcuts.
 
 ![Unity Catalog metadata flows to a mirrored catalog of metadata and OneLake shortcuts; the SQL analytics endpoint and Spark read source Delta tables in ADLS Gen2 through the shortcuts](../assets/diagrams/chapter-14/diagram-01.png)
 
 *Figure 26.1: Metadata syncs from Unity Catalog; queries follow shortcuts to the Delta files.*
 
-Catalog access (the connection and Unity Catalog grants) and file access (storage permissions and firewalls) are separate paths, and both must work.
+Catalog access (the connection and Unity Catalog grants) and file access (storage permissions and firewalls) are separate paths. In the standard path, Unity Catalog vends short-lived file credentials on demand under the connection identity, not the Fabric reader. For firewalled ADLS, configure the separate ADLS connection and let the Fabric workspace identity through the firewall; this does not replace the Unity Catalog connection.
 
 [Dataverse Link to Fabric](33%20-%20Dataverse%20Link%20to%20Fabric.md) also surfaces Delta tables through shortcuts, but Dataverse builds and manages that copy. Here, Databricks owns the data and Fabric only reads it.
 
@@ -42,7 +42,7 @@ Catalog access (the connection and Unity Catalog grants) and file access (storag
 | Tables with row filters or column masks | No |
 | External tables in other formats, such as Parquet or CSV | Not shown |
 
-Materialized views and streaming tables need:
+For external readers that Databricks supports, materialized views and streaming tables need:
 
 - Databricks Runtime 17.3 or later and the default publishing mode.
 - `pipelines.externalMetadata.enabled = true` on the pipeline or the table (the table setting wins). Then run or restart the pipeline, or rerun a standalone definition.
@@ -51,7 +51,7 @@ Materialized views and streaming tables need:
 
 Do not use Databricks' compatibility mode for older readers: it writes a full copy.
 
-> **Support conflict.** The [Fabric tutorial](https://learn.microsoft.com/fabric/mirroring/azure-databricks-tutorial) lists materialized views and streaming tables, but the [Databricks external-access guide](https://learn.microsoft.com/azure/databricks/external-access/external-for-pipelines#limitations) explicitly says reading them from Fabric is not supported. Do not depend on them in production until the vendors reconcile this. A non-critical SQL and Spark pilot does not establish support.
+> **Support conflict.** The [Fabric tutorial](https://learn.microsoft.com/fabric/mirroring/azure-databricks-tutorial) lists materialized views and streaming tables, but the [Databricks external-access guide](https://learn.microsoft.com/azure/databricks/external-access/external-for-pipelines#limitations) explicitly says reading them from Fabric is not supported. Enabling external metadata is not a support guarantee. Publish the result to an ordinary Delta table through a supported source-side write if you need it in Fabric; that introduces a source-side copy. A non-critical SQL and Spark pilot does not establish support.
 
 ### Storage: ADLS or OneLake
 
@@ -61,7 +61,7 @@ Databricks can keep table data in ADLS Gen2, the standard path, or in OneLake th
 | --- | --- | --- |
 | Who owns the storage | Your ADLS account | An Azure Databricks Storage item in Fabric |
 | Who can read files directly | Anyone with ADLS RBAC or ACLs | Only the item's OneLake security role |
-| Fabric Spark | Test tables with catalog commits | Cannot read tables with catalog commits; `FILE` columns omitted |
+| Fabric Spark | Validate catalog commits separately; do not assume ADLS avoids the limitation | Databricks documents that Spark cannot read mirrored tables with catalog commits |
 | Who sets it up | Storage administrator | Databricks and Fabric administrators |
 
 ## Before you start
@@ -83,25 +83,26 @@ To list objects that will not mirror as ordinary tables, run this in Azure Datab
 SELECT table_schema, table_name, table_type, data_source_format
 FROM pilot_catalog.information_schema.tables
 WHERE table_schema <> 'information_schema'
-  AND (data_source_format IS NULL OR data_source_format <> 'DELTA')
+  AND (data_source_format IS NULL OR data_source_format <> 'DELTA'
+       OR table_type IN ('MATERIALIZED_VIEW', 'STREAMING_TABLE'))
 ORDER BY table_schema, table_name;
 ```
 
-Rows returned are views, non-Delta tables or pipeline objects. Ask table owners which tables use row filters or column masks, because those are excluded too.
+This flags views, non-Delta tables and pipeline objects for review, including pipeline objects reported as Delta. It is not a complete eligibility check: review federated and shared tables separately and ask owners about row filters and column masks.
 
 ## Network
 
 | Situation | What to do |
 | --- | --- |
 | Public Databricks workspace | No gateway needed |
-| Private Databricks workspace | VNet data gateway in the workspace's region; create the connection in **Manage connections and gateways** first |
+| Private Databricks workspace | VNet injection and front-end private connectivity, plus a VNet data gateway in the **Databricks** workspace's region; create the connection in **Manage connections and gateways** first |
 | On-premises data gateway | Not supported for this source |
 | ADLS behind a firewall | Workspace identity plus a resource instance rule (trusted workspace access), on a purchased F SKU |
 | Databricks workspace storage behind a firewall | Not supported |
 | Fabric workspace private link, outbound access protection or customer-managed keys | Not listed as supported for this item; test before you commit to a locked-down design |
 | Cross-tenant | Neither the gateway nor trusted workspace access works across tenants |
 
-The gateway carries only the catalog connection. Table reads go straight to ADLS, so test both paths.
+The gateway carries only the catalog connection. It does not carry file reads; test the storage path independently.
 
 ![Two panels: the catalog connection reaching a private workspace through a VNet data gateway; a table shortcut reading ADLS Delta files via a firewall rule and RBAC or ACLs](../assets/diagrams/chapter-14/walkthrough-separate-private-paths.png)
 
@@ -129,9 +130,9 @@ For a service principal, use its application ID. Only the catalog owner can gran
 
 Use an **Organizational account** for a pilot and a **Service principal** for production. The creator must be a user or admin of the Databricks workspace. Enter the workspace URL, not a SQL warehouse HTTP path.
 
-For a public workspace, you can create the connection in the wizard. A private workspace must use VNet injection and private connectivity, and needs these steps before Step 4:
+For a public workspace, you can create the connection in the wizard. For a private workspace, follow the [private endpoint prerequisites](https://learn.microsoft.com/fabric/mirroring/azure-databricks-private-endpoint#prerequisites) and complete these steps before Step 4:
 
-1. Create a VNet data gateway in the workspace's region, following [Create virtual network data gateways](https://learn.microsoft.com/data-integration/vnet/create-data-gateways). Register the `Microsoft.PowerPlatform` resource provider and delegate a subnet to `Microsoft.PowerPlatform/vnetaccesslinks`.
+1. Create a VNet data gateway in the Azure Databricks workspace's region, following [Create virtual network data gateways](https://learn.microsoft.com/data-integration/vnet/create-data-gateways). Register the `Microsoft.PowerPlatform` resource provider and delegate a subnet to `Microsoft.PowerPlatform/vnetaccesslinks`.
 2. Check that the gateway can reach the workspace's private endpoint, for example from the same virtual network.
 3. In Fabric, open **Settings** › **Manage connections and gateways** › **New** › **Virtual network**. Choose the gateway, **Azure Databricks workspace**, the workspace URL and the credential.
 
@@ -144,7 +145,7 @@ Skip this step if the storage has no firewall.
 3. Create an ADLS connection to the data folder, such as `https://<account>.dfs.core.windows.net/<container>/<folder>`, not the account root. Use workspace identity (recommended), a service principal or an organizational account.
 4. Grant that identity **Storage Blob Data Reader** on the account or container, or **Read** and **Execute** ACLs on the folder (recommended). At folder scope, a service principal or workspace identity also needs **Execute** on the container root and every parent folder.
 
-Fabric always crosses the firewall as the workspace identity, even when the connection uses a service principal. Tables in any other storage account get no shortcut. Add **Storage Blob Delegator** only if you reuse the connection outside mirrored catalogs.
+Fabric crosses the firewall as the workspace identity even when the ADLS connection authenticates as a service principal or user. The firewall rule does not grant file access: grant file access to the identity selected for the ADLS connection. Tables in any other storage account get no shortcut. If reusing this connection outside mirrored catalogs, check the separate trusted-access RBAC requirements, including **Storage Blob Delegator** for folder-scoped access.
 
 ### Step 4: Create the mirrored catalog item
 
@@ -193,7 +194,7 @@ Unity Catalog permissions are not copied, and readers use the connection's crede
 
 ### Optional: store Databricks data natively in OneLake
 
-Databricks can keep managed data in an **Azure Databricks Storage** item in OneLake. This option is GA in Fabric and in preview in Azure Databricks. It adds a storage location and does not move existing tables. Follow the [Databricks guide to OneLake external locations](https://learn.microsoft.com/azure/databricks/connect/unity-catalog/cloud-storage/external-locations-onelake).
+Databricks can keep managed data in an **Azure Databricks Storage** item in OneLake. Microsoft [announced the Fabric storage capability as GA on 17 November 2026](https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/onelake-the-unified-foundation-for-data-context-governance-and-ai/5423035#community-5423035-toc-hId-1337199964); the [Databricks guide to OneLake external locations](https://learn.microsoft.com/azure/databricks/connect/unity-catalog/cloud-storage/external-locations-onelake) still labels its configuration Public Preview. It adds a storage location and does not move existing tables.
 
 - **Databricks:** serverless compute or Runtime 18.1 or later. The creator needs `CREATE STORAGE CREDENTIAL` on the metastore and `CREATE EXTERNAL LOCATION` on the metastore and the credential.
 - **Fabric:** active capacity and the tenant setting **Users can create Azure Databricks Storage items**. In the workspace, turn on **Delegated settings** › **OneLake Settings** › **Authenticate with OneLake user-delegated SAS tokens**.
@@ -221,7 +222,7 @@ FROM pilot_catalog.reporting.orders;
 
 After a change in Unity Catalog, select the item's refresh icon to force a metadata sync.
 
-A `403` on a listed table means file access. Check, in order: the Unity Catalog grants (especially `EXTERNAL USE SCHEMA`), storage RBAC or ACLs, then the firewall's resource instance rule. For the Spark check, include a managed table from a new catalog; see [Limits and data types](#limits-and-data-types).
+A `403` on a listed table is not proof of a firewall problem. Check that the connection can still get a file credential (`EXTERNAL USE SCHEMA` and `SELECT`), then check ADLS permissions and the workspace identity's resource instance rule if the storage is firewalled. If only a consumer fails, check Fabric reader access too. For the Spark check, include a managed table from a new catalog; see [Limits and data types](#limits-and-data-types).
 
 ## Limits and data types
 
@@ -229,16 +230,16 @@ A `403` on a listed table means file access. Check, in order: the Unity Catalog 
 | --- | --- |
 | Format | Delta only; non-Delta external tables are not shown |
 | Unsupported objects | Views, metric views, tables with row filters or column masks, Lakehouse federated tables, Delta Sharing tables |
-| Catalog commits | Fabric Spark cannot read tables that use them (`catalogManaged`) |
+| Catalog commits | Known Fabric Spark read limitation for mirrored OneLake-stored tables with `catalogManaged`; verify SQL and ADLS-backed tables separately |
 | `FILE` columns | Not recognized by Fabric and omitted from mirrored catalogs; other columns mirror |
 | Open sharing | Databricks-to-Open sharing is not supported for managed tables in OneLake |
 | Renames | Renaming a schema or table in the inclusion or exclusion list is not supported |
 | Permissions | Unity Catalog policies are not copied; direct ADLS connections bypass them |
 | Scope | One catalog per item; one ADLS account per item behind a firewall |
 
-**Catalog commits.** Databricks turns them on by default for managed tables in new catalogs and schemas. Microsoft states the Spark restriction for OneLake-stored tables, but the cause applies to any storage: Fabric Spark does not read table state from Unity Catalog. Test Fabric Spark against managed tables in new catalogs, ADLS-backed ones included.
+**Catalog commits.** Databricks turns them on by default for managed tables in new catalogs and schemas and [plans to upgrade all Unity Catalog managed tables](https://learn.microsoft.com/azure/databricks/release-notes/whats-coming#catalog-commits-upgrade) after Runtime 15.4 LTS reaches end of support on 19 August 2027. The OneLake external-location guide documents the Spark restriction: Fabric Spark does not read the latest table state from Unity Catalog. It does not provide a separate support matrix for ADLS-backed tables or the SQL analytics endpoint. Validate each engine and storage path; a working SQL query does not establish Spark support.
 
-The source-side fix, `ALTER TABLE <table-name> DROP FEATURE 'catalogManaged'`, also turns off dependent features. Leave it to the table owner, follow the [Databricks downgrade requirements](https://learn.microsoft.com/azure/databricks/tables/features/catalog-commits#turn-off-catalog-commits), and never interrupt a downgrade.
+Prefer a table that does not require catalog commits if Fabric Spark is essential. If the owner considers disabling them on an existing managed table, follow the [Databricks downgrade requirements](https://learn.microsoft.com/azure/databricks/tables/features/catalog-commits#turn-off-catalog-commits); dependent features can be affected, and this is not a fix for the pipeline-object support conflict.
 
 ## Operate
 
@@ -255,7 +256,7 @@ The source-side fix, `ALTER TABLE <table-name> DROP FEATURE 'catalogManaged'`, a
 
 **Source changes.** With automatic sync on, new and dropped schemas and tables flow through. Agree renames in advance, because they break inclusion and exclusion lists.
 
-**Cost.** Fabric queries use Fabric capacity; storage transactions and cross-region egress land on the ADLS bill. Fabric reads metadata through Unity Catalog APIs and files from storage, so plan for no Databricks compute charges from Fabric queries.
+**Cost.** Fabric queries use Fabric capacity and do not run on a Databricks cluster or SQL warehouse. Account for storage separately: ADLS can charge for transactions and egress; natively stored OneLake tables follow OneLake storage and operations pricing. Source writes and pipeline refreshes still use Databricks compute.
 
 **Clean-up.** Delete pilot rows in Databricks; deleting the Fabric item leaves source data untouched. Keep direct ADLS connections narrowly scoped, because they bypass Unity Catalog.
 
@@ -268,8 +269,8 @@ The source-side fix, `ALTER TABLE <table-name> DROP FEATURE 'catalogManaged'`, a
 | `Couldn't Access Data` when previewing a table | Missing `USE CATALOG`, `USE SCHEMA` or `EXTERNAL USE SCHEMA` | Grant them; check external data access on the metastore |
 | VNet gateway cannot be selected in the wizard | Connection created inside the wizard | Create it in **Manage connections and gateways** first |
 | Private workspace connection fails | Gateway region, routing to the private endpoint, or credentials | Match the workspace's region; test DNS and routing |
-| Materialized view or streaming table missing | External metadata off, pipeline not rerun, or Runtime before 17.3 | Set `pipelines.externalMetadata.enabled` and rerun the pipeline |
-| SQL works but a notebook fails | The table uses catalog commits | The table owner decides on dropping `catalogManaged` |
+| Materialized view or streaming table missing | External-read prerequisites or the documented Fabric support conflict | Use an ordinary Delta table for production rather than assuming a pipeline setting fixes Fabric access |
+| SQL works but a notebook fails | The table may use catalog commits | Check the feature and engine separately; use a compatible regular Delta table |
 | `403` writing to native OneLake storage | Missing Viewer or ReadWrite role, inactive capacity, or a name-based path | Check both roles, the capacity and the GUID path |
 | `403 Forbidden` when you select **Publish to Fabric** | No capacity assigned (`404`: assigned but inactive) | Assign or resume the capacity |
 | `No Azure Databricks connections found` | No connection matches the workspace URL | Create an **Azure Databricks workspace** connection with that URL |

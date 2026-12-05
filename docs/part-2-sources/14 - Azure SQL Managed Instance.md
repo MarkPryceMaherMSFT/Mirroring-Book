@@ -12,13 +12,13 @@ Azure SQL Managed Instance is a fully managed SQL Server instance in Azure, with
 
 | Item | Detail |
 | --- | --- |
-| Status | GA |
+| Status | [GA](https://blog.fabric.microsoft.com/en-us/blog/announcing-the-general-availability-ga-of-mirroring-for-azure-sql-managed-instance-in-microsoft-fabric) |
 | Mirroring type | Database mirroring |
 | How data moves | Push on the Always-up-to-date or SQL Server 2025 update policy: the change feed publishes to the OneLake landing zone. Pull through CDC on the SQL Server 2022 policy |
 | Gateway | Change feed: not needed for an approved public endpoint, needed for private access. SQL Server 2022 policy: always |
 | Publishing identity | The instance's system-assigned managed identity (SAMI) only; none on the SQL Server 2022 policy |
 | Key limits | 1,000 tables per mirror; column ALTER and rename blocked while mirrored; no network security perimeter or OneLake resource instance rule |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -31,7 +31,7 @@ Your instance's update policy decides the path, so check it first:
 
 *Figure 14.1: The update policy decides the mirroring path.*
 
-On the change feed, two network paths must work: Fabric's connection in to the instance, and the instance's publishing out to OneLake. A gateway carries only the first. [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) explains both paths and compares this source with the rest of the family. Automatic reseed is always on: if mirroring holds the transaction log close to its limit, the instance reseeds the database rather than letting writes fail.
+On the change feed, two network paths must work: Fabric's connection in to the instance, and the instance's publishing out to OneLake. A gateway carries only the first. [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md) explains both paths and compares this source with the rest of the family. Automatic reseed is always on: if mirroring holds the transaction log close to its limit and the [reseed conditions](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-automatic-reseed) are met, the instance takes a fresh snapshot to release that log space.
 
 ## Before you start
 
@@ -51,7 +51,7 @@ az sql mi show --name '<instance>' --resource-group '<resource-group>' --query d
 
 Expect `AlwaysUpToDate`, `SqlServer2022` or `SqlServer2025`. A blank or unfamiliar value is not evidence for either connector: stop and confirm the policy in the portal.
 
-New instances created in the portal default to the SQL Server 2025 policy, while PowerShell and the Azure CLI default to SQL Server 2022. Do not change the policy just to mirror. A move off SQL Server 2022 is permanent, and you lose the ability to restore databases to SQL Server 2022 or link the instance with it.
+New instances created in the portal or with REST API version `2026-08-01-preview` and later default to the SQL Server 2025 policy. PowerShell, the Azure CLI and earlier REST API versions default to SQL Server 2022. Set the policy explicitly in deployments. Do not change it just to mirror: a move off SQL Server 2022 is permanent, and you lose the ability to restore databases to SQL Server 2022 or link the instance with it. See [Update policy in Azure SQL Managed Instance](https://learn.microsoft.com/azure/azure-sql/managed-instance/update-policy).
 
 ![Azure portal page for a SQL managed instance, with Maintenance and updates selected in the Settings menu. The Update policy setting offers Always-up-to-date, which is selected, and SQL Server 2022.](../assets/setup/chapter-12/mi-update-policy-existing-instance.png)
 
@@ -120,7 +120,7 @@ Choose the route for Fabric's connection:
 | --- | --- | --- |
 | Public endpoint (change feed only) | No gateway (**None**) | Public endpoint on, an NSG rule for TCP 3342, and the `.public.` host name |
 | Private only: VNet-local endpoint or private endpoint | VNet data gateway or on-premises data gateway (standard mode) | Routing and DNS from the gateway's network to the instance |
-| SQL Server 2022 update policy | Always a gateway | As for private access, even when the public endpoint is on |
+| SQL Server 2022 update policy | Always a gateway | Gateway routing and DNS to the chosen endpoint, even when the public endpoint is on |
 
 Managed Instance has no **Allow Azure services** switch. Being in a virtual network does not mean you need a VNet data gateway: an approved public endpoint can use **None**.
 
@@ -159,7 +159,7 @@ Managed Instance supports only the SAMI. If you add a user-assigned managed iden
 
 Run the SQL authentication or Microsoft Entra scripts in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md). On Managed Instance, you can run `USE [<SOURCE_DATABASE>];` between the two blocks. The connection can use **Basic**, **Organizational account** or **Service principal**, but not workspace identity. For a service principal, enter its tenant ID, client ID and client secret in the Fabric connection. For Microsoft Entra authentication, complete the [Managed Instance Entra prerequisites](https://learn.microsoft.com/azure/azure-sql/database/authentication-aad-configure) first; a Fabric role does not give SQL access.
 
-The [tutorial](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-tutorial#database-principal-for-fabric) lists the four permissions, but the [limitations page](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-limitations#permissions-in-the-source-database) still requires `CONTROL` or `db_owner`. Do not assume the four-grant route works in every deployment. If it fails with a permission error, have the DBA confirm the cause and approve `CONTROL` in the source database only, never a server role, and record the exception:
+The [tutorial](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-tutorial#database-principal-for-fabric) shows the four grants and also recommends database `CONTROL`. The [limitations page](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-limitations#permissions-in-the-source-database) requires `CONTROL` or `db_owner`. If you pilot the four grants, verify both setup and replication; a grant check alone does not settle the discrepancy. To meet the published requirement, have the DBA approve `CONTROL` in the source database only, never a server role:
 
 ```sql
 GRANT CONTROL TO [fabric_user];
@@ -167,7 +167,7 @@ GRANT CONTROL TO [fabric_user];
 
 ### Step 4: Prepare change capture
 
-The change feed needs no CDC. Check one instance-wide setting if mirrored tables hold large values: inserts over 65,536 bytes need a larger `max text repl size`.
+The change feed needs no CDC. Check one instance-wide setting if mirrored tables hold large values: the default `max text repl size` allows up to 65,536 bytes in a replicated large-object column. Raise it if your inserts exceed the configured limit.
 
 ```sql
 SELECT name, value_in_use
@@ -208,7 +208,7 @@ Run `USE [<SOURCE_DATABASE>];`, then create `dbo.MirrorSetupProbe` with the scri
 
 ## Verify
 
-Run the probe test and the SQL analytics endpoint freshness check in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md). Then open **Manage permissions** on the mirrored database. The instance must have **Read** and **Write**, and its app ID must match the SAMI. If the grant is missing, add it there: enter the instance's public endpoint as the user, and grant **Read** and **Write**.
+Run the probe test and the SQL analytics endpoint freshness check in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md). Then open **Manage permissions** on the mirrored database. The instance must have **Read** and **Write**, and its app ID must match the SAMI. If the grant is missing, find the SAMI and match its ID before granting access. The [repair guide](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-troubleshoot#sami-permissions) uses the instance's public endpoint as a lookup name, not as a reason to enable public network access.
 
 ## Limits and data types
 
@@ -225,6 +225,8 @@ Run the probe test and the SQL analytics endpoint freshness check in [The SQL Se
 | Lifecycle | Renaming a mirrored database breaks monitoring, and database copy and move have restrictions. Geo-disaster-recovery configurations and readable Managed Instance link replicas are not supported. |
 
 The current Managed Instance mirroring limitations do not specify `vector` support. Confirm that separately before selecting tables with `vector` columns; engine support alone does not establish mirroring support.
+
+Support for tables without primary keys arrived in May 2025 for the change-feed route. For an older mirror, add eligible tables to a manual selection, or follow the [discovery guidance for **Mirror all data**](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-limitations#table-level). A stop and start reseeds every table.
 
 ## Operate
 
@@ -246,7 +248,7 @@ Mirroring holds the transaction log until changes reach OneLake, and the instanc
 
 ### Capacity pauses and restarts
 
-After a capacity pause, select **Resume replication** if the mirror offers it, and check that **Last completed** moves. If it does not, restart mirroring, which reseeds every table. Never treat a stop and start as a harmless pause.
+After a capacity pause, select **Resume replication** if the mirror offers it, and check that **Last completed** moves. The [Managed Instance limitations](https://learn.microsoft.com/fabric/mirroring/azure-sql-managed-instance-limitations#mirrored-item-limitations) warn that a manual restart can be needed with no warning in the portal. If resuming does not work, plan the restart as a full reseed.
 
 ## Troubleshoot
 
@@ -259,11 +261,11 @@ Start with the change-feed diagnostics and common errors in [The SQL Server Fami
 | Replication fails after a user-assigned identity was added | The new identity became primary | Remove all user-assigned identities and check that the SAMI is on |
 | Replication fails after the SAMI was turned off and on | The new identity has no grant | Grant **Read** and **Write** in **Manage permissions** |
 | An existing **SQL Server** connection is rejected | That generic connection type does not work with this connector | Create a new **Azure SQL Managed Instance** connection |
-| Permission error with the four grants | The connection needs `CONTROL` on the database | Grant `CONTROL` in the source database only |
+| Permission error with the four grants | The four grants may be insufficient | Confirm the missing permission; use the approved database-scoped grant in Step 3 |
 | CDC setup fails although the public endpoint works | SQL Server 2022 policy without a gateway, or with the Managed Instance connector | Use **Mirrored SQL Server database** with a gateway |
 | Large values missing or cut short | `max text repl size` too small, or values over 1 MB | Raise the setting, and plan for the 1 MB limit |
 | The gateway is missing from the picker | No access to it, or a different region | Grant access and check the gateway's region |
-| Workspace deleted, but the instance still publishes | The change feed stayed on | Run `EXEC sp_change_feed_disable_db;` in each affected database |
+| Workspace deleted, but the instance still publishes | The change feed stayed on | Follow the orphaned-feed cleanup in the family chapter; check for other feed users first |
 
 ## Further reading
 

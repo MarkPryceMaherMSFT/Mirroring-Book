@@ -18,7 +18,7 @@ Azure Database for PostgreSQL flexible server is Microsoft's managed PostgreSQL 
 | Gateway | Needed for private networks: VNet data gateway (no on-premises gateway) |
 | Publishing identity | Server system-assigned managed identity (SAMI) |
 | Key limits | 1,000 tables per mirrored database; some type-support lists conflict; plan DDL as a stop and restart |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -37,7 +37,7 @@ The slot holds WAL until the changes ship, so a stalled publication or a long tr
 ### Check the source and the tenant
 
 - Azure Database for PostgreSQL flexible server, PostgreSQL 14 to 18, on any tier except Burstable.
-- The writable primary. A primary with read replicas is fine, because the snapshot and changes come from the primary; a replica cannot be mirrored.
+- The writable primary, never a read replica. The [limitations page](https://learn.microsoft.com/fabric/mirroring/azure-database-postgresql-limitations#server-level-limitations) allows a primary with read replicas and says it serves the snapshot and changes, but the [tutorial](https://learn.microsoft.com/fabric/mirroring/azure-database-postgresql-tutorial#prerequisites) excludes that topology. Confirm support for your server before relying on it; use a writable primary without replicas for a pilot.
 - One mirrored database per source database.
 - A maintenance window, because **Prepare** restarts the server.
 - An active Fabric capacity, and the tenant settings **Service principals can call Fabric public APIs** and **Users can access data stored in OneLake with apps external to Fabric**.
@@ -115,7 +115,7 @@ Choose how Fabric reaches the server.
 | VNet data gateway | Supported; carries Fabric's connection, not your data |
 | On-premises data gateway | Not in Microsoft's setup guide; use a VNet data gateway |
 | Publisher to OneLake | Outbound from the server with the SAMI; never through a gateway |
-| Fabric inbound protection | Not supported: tenant or workspace Private Link pauses the mirror or stops it starting |
+| Fabric inbound protection | Not supported: blocking public access at tenant or workspace level pauses active mirrors and prevents starting new ones |
 | Fabric outbound protection | Supported with a data connection rule for the source |
 
 - **Public access:** the tutorial's firewall option that allows Azure services admits any Azure-hosted client, so get the network owner's approval.
@@ -166,7 +166,7 @@ GRANT azure_cdc_admin TO fabric_repl;
 GRANT CREATE ON DATABASE <database_to_mirror> TO fabric_repl;
 ```
 
-Keep the password in your secret store. If creation later fails with `Internal error` although every readiness check passes, add `CREATEDB` and `CREATEROLE`, which the Azure-side sample also grants.
+Keep the password in your secret store. The [Azure-side sample](https://learn.microsoft.com/azure/postgresql/integration/concepts-fabric-mirroring#create-a-database-role-for-fabric-mirroring) also grants `CREATEDB` and `CREATEROLE`, unlike the Fabric tutorial. An `Internal error` alone does not establish that either is needed. Check readiness and ownership first; confirm any additional privileges with your DBA and Microsoft support before granting them.
 
 For Microsoft Entra ID authentication (**Organizational account** in Fabric), map the Entra user or group to a PostgreSQL role ([Manage Microsoft Entra roles using SQL](https://learn.microsoft.com/azure/postgresql/security/security-manage-entra-users#manage-microsoft-entra-roles-using-sql)). Check it with `SELECT * FROM pg_catalog.pgaadauth_list_principals(false);`, then grant it `azure_cdc_admin` and `CREATE` on the database. Have the DBA also verify its `LOGIN` and `REPLICATION` attributes, which the [source permission requirements](https://learn.microsoft.com/fabric/mirroring/azure-database-postgresql-limitations#permissions-in-the-source-database) list even though the tutorial's Entra branch omits them.
 
@@ -212,7 +212,7 @@ SELECT * FROM azure_cdc.check_prerequisites();
 SELECT * FROM azure_cdc.get_all_tables_mirror_status();
 ```
 
-The first returns `OK` or status codes such as `USER_NOT_CDC_ADMIN`. The second rates each table. `HAS_PRIMARY_KEY` and `HAS_UNIQUE_INDEX` are good, `NO_INDEX_FULL_IDENTITY` and `UNSUPPORTED_DATA_TYPE` are warnings, and errors such as `NOT_TABLE_OWNER` block the table. Fix errors with [Troubleshoot](#troubleshoot), and record any warnings the data owner accepts.
+The first returns `OK` or status codes such as `USER_NOT_CDC_ADMIN`. The second rates each table. `HAS_PRIMARY_KEY` and `HAS_UNIQUE_INDEX` are good, and `NO_INDEX_FULL_IDENTITY` is a warning. The source readiness function lists `UNSUPPORTED_DATA_TYPE` as a warning, but Fabric's table picker can report it as an error. Fix blocking errors such as `NOT_TABLE_OWNER` with [Troubleshoot](#troubleshoot), and record any warnings the data owner accepts.
 
 ### Step 6: Create a probe table
 
@@ -288,7 +288,7 @@ SET marker = 'heartbeat', changed_at = now()
 WHERE probe_id = 1;
 ```
 
-Rerun the Fabric query until row 1 shows the new `changed_at`; the wait is your end-to-end lag. If the monitor shows recent activity but the endpoint returns old values, run `SELECT * FROM sys.dm_db_external_tables_log_status;` in Fabric. It shows which Delta version each table last picked up. Then refresh the endpoint or turn on the new metadata sync (**Workspace settings** › **Data Warehouse**), as [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md) explains.
+Rerun the Fabric query until row 1 shows the new `changed_at`; the wait is your end-to-end lag. If OneLake has the change but SQL does not, use Explorer **Refresh**. On endpoints using new metadata sync (V2), `sys.dm_db_external_tables_log_status` shows the last Delta version picked up for each table. The workspace setting does not upgrade existing endpoints; see [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
 
 ## Limits and data types
 
@@ -375,7 +375,7 @@ Stopping keeps the tables in OneLake; starting again reseeds every table. Deleti
 
 ### Cost
 
-Replication into OneLake uses no Fabric compute, and mirrored storage is free up to your capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Keep the server and capacity in one region to avoid egress charges, and budget source capacity for the workers, WAL storage and snapshot.
+On provisioned Fabric capacity, core replication compute is free and eligible storage is included up to the capacity's allowance ([Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md)). Keep the server and capacity in one region to avoid egress charges, and budget source capacity for the workers, WAL storage and snapshot.
 
 ## Troubleshoot
 

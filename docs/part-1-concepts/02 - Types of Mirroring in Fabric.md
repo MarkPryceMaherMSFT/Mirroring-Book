@@ -12,7 +12,7 @@ Fabric groups mirroring into three types. The type tells you what Fabric creates
 * **Metadata mirroring** syncs the catalog and points Fabric at data that stays in the source. *(Does not move data.)*
 * **Open Mirroring** lets you, or a partner, build the publisher that feeds Fabric. *(Moves data.)*
 
-Some applications also manage their own copy for Fabric. This book calls them **application-managed integrations**; they are not a fourth type, but Open Mirroring or shortcuts. Microsoft defines the three types in [Types of mirroring](https://learn.microsoft.com/fabric/mirroring/overview#types-of-mirroring). How the data travels (push, pull or shortcuts) is covered in [How Data Moves: Push, Pull and Shortcuts](03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md).
+Some applications also manage their own copy for Fabric. This book calls them **application-managed integrations**, not a fourth mirroring type. The application may expose its replica through shortcuts or publish to an Open Mirroring destination. Microsoft defines the three types in [Types of mirroring](https://learn.microsoft.com/fabric/mirroring/overview#types-of-mirroring). [How Data Moves: Push, Pull and Shortcuts](03%20-%20How%20Data%20Moves%20-%20Push%2C%20Pull%20and%20Shortcuts.md) explains the transport.
 
 ## Every source and its type
 
@@ -49,7 +49,7 @@ Some applications also manage their own copy for Fabric. This book calls them **
 Database mirroring is the standard pattern. Changes are captured from the source, written to OneLake and merged into Delta tables. Fabric creates a mirrored database item (with a landing zone in OneLake), the Delta tables and a SQL analytics endpoint.
 
 * It replicates supported tables, their schema and row data, then ongoing inserts, updates and deletes. It does not copy every database object or security policy.
-* The copied data counts towards the free mirrored-storage allowance.
+* Eligible replica storage counts towards the allowance on provisioned capacity. F0 bills storage and core replication; see [Cost and Capacity](11%20-%20Cost%20and%20Capacity.md#on-demand-billing).
 * Fabric runs replication; you look after source prerequisites, credentials and monitoring.
 * Schema changes follow source-specific rules.
 
@@ -70,7 +70,7 @@ Three databases that run inside Fabric mirror themselves; Fabric creates and run
 
 ## Metadata mirroring
 
-Metadata mirroring copies the catalog, not the data. Fabric syncs catalog, schema and table metadata and creates OneLake shortcuts to tables that stay in the source's storage. For catalog sources, it also creates a mirrored catalog item and a SQL analytics endpoint.
+Metadata mirroring copies the catalog, not the data. Fabric syncs catalog, schema and table metadata and creates OneLake shortcuts to tables in the source's storage. Supported catalog integrations expose these through a mirrored catalog and SQL analytics endpoint. Azure Monitor uses an Eventhouse endpoint instead.
 
 * Nothing is replicated, so the free mirrored-storage allowance does not apply. The source keeps storing, and billing for, the data.
 * No copy does not mean no delay. A change still has to reach the catalog, then the SQL analytics endpoint's metadata; Microsoft's Dremio guide puts that at a few seconds to several minutes.
@@ -104,7 +104,7 @@ Use it for sources without a native connector, such as older databases, SaaS app
 
 Some applications manage the copy themselves, so you set them up in the application, not in Fabric. Plan them from the application's documentation: Fabric's mirroring APIs, monitoring and free-storage allowance may not apply.
 
-* **Dataverse Link to Fabric** is zero-copy only from Fabric's side. Dataverse keeps its own Delta copy in Dataverse storage, and Fabric reads it through shortcuts in a lakehouse, so freshness and security are controlled in Dataverse ([Link to Fabric overview](https://learn.microsoft.com/power-apps/maker/data-platform/azure-synapse-link-view-in-fabric)).
+* **Dataverse Link to Fabric** is zero-copy only from Fabric's side. Dataverse creates and refreshes the Delta replica; Fabric reads it through lakehouse shortcuts. Dataverse source privileges control link setup, not each Fabric reader's row access. See [Dataverse Link to Fabric](../part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md) for both access boundaries.
 * **Dynamics 365 Business Central** publishes the tables you select to an open mirrored database, through the Business Central Mirroring to Fabric extension. You choose companies, tables and sync settings in Business Central, and an administrator approves its Fabric privacy notice.
 * **SAP Business Data Cloud Connect for Microsoft Fabric** is an announced way to share SAP data products with Fabric. Until you can use it, mirror SAP through SAP Datasphere; [SAP via SAP Datasphere](../part-2-sources/31%20-%20SAP%20via%20SAP%20Datasphere.md) covers both routes.
 
@@ -116,7 +116,7 @@ Some applications manage the copy themselves, so you set them up in the applicat
 | Source connector run by         | Fabric                                                                              | Fabric                         | You or a partner                          |
 | Source coverage                 | Fixed list of sources                                                               | Fixed list of catalogs         | Any source you can publish from           |
 | SQL analytics endpoint          | Yes                                                                                 | Yes, for catalog sources       | Yes                                       |
-| Free mirrored-storage allowance | Applies                                                                             | Does not apply                 | Applies                                   |
+| Free mirrored-storage allowance | Eligible storage on provisioned capacity                                            | Does not apply                 | Eligible on provisioned capacity          |
 | Freshness                       | Continuous; depends on the source                                                   | Typically seconds to minutes   | Shortly after your publisher writes files |
 | Private networking              | Source-specific: see the [Data Gateway Reference](../appendix/gateway-reference.md) | Source-specific                | Your publisher needs a route to OneLake   |
 | Who operates it                 | Mostly Fabric                                                                       | Fabric and the source platform | You or your partner                       |

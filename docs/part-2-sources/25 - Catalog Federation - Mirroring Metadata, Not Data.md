@@ -6,7 +6,9 @@
 
 **Part index:** [Chapters in Part 2](readme.md)
 
-Most mirroring copies rows into OneLake. Catalog federation does not. Fabric reads the source's catalog, creates an item with one OneLake shortcut per table, and every query reads the files where they already live. Each source chapter covers its own setup, permissions, limits and fixes.
+**Last verified:** 5 December 2026
+
+Most mirroring copies rows into OneLake. Catalog federation does not create a replica. Fabric reads the source's catalog and creates an item with one OneLake shortcut per table, pointing to files where they already live. Query acceleration can still cache data for the engine that reads it. Each source chapter covers its own setup, permissions, limits and fixes.
 
 ## How metadata mirroring works
 
@@ -29,7 +31,7 @@ Microsoft's announcements call this family *catalog federation*. The Fabric docu
 | Landing zone and replicator | Yes | No |
 | Where the data lives | Delta tables in OneLake | The source's own storage |
 | What decides freshness | Change capture and replication | Source commits, metadata sync and, for Iceberg, format conversion |
-| Free mirrored-storage allowance | Up to 1 TB per capacity unit | Does not apply: nothing is stored in OneLake |
+| Free mirrored-storage allowance | Up to 1 TB per provisioned capacity unit for eligible replicas | Does not apply: nothing is stored in OneLake |
 | Load on the source | Initial snapshot and change capture | Catalog API calls, then storage reads at query time |
 
 No copy does not mean no delay. A change appears only after the source commits it, Fabric syncs the metadata and, for Iceberg, OneLake regenerates the Delta metadata. Both types are read-only in Fabric.
@@ -55,27 +57,29 @@ Azure Databricks Unity Catalog mirroring works the same way: metadata plus short
 
 | Source | Catalog sign-in | Storage access | New tables | Status |
 | --- | --- | --- | --- | --- |
-| Azure Databricks | Organizational account or service principal | Unity Catalog grants; firewalled ADLS also needs workspace identity | Automatic sync (on by default) | GA |
+| Azure Databricks | Organizational account or service principal | Unity Catalog vends short-lived credentials; firewalled ADLS also needs a storage connection and workspace identity for the firewall | Automatic sync (on by default) | GA |
 | Dremio | Personal access token (PAT) or organizational account | Dremio vends short-lived credentials | Automatic sync (on by default) | GA announced (November 2026); setup guides still labelled Preview |
 | AWS Glue | IAM user access key | The same IAM user reads S3 and KMS keys | Automatic sync (on by default) | GA announced (November 2026); setup guides still labelled Preview |
 | Google Lakehouse runtime catalog | Microsoft Entra ID through Google Workload Identity Federation | Catalog service account or the federated identity | Automatic sync (on by default) | GA announced (November 2026); setup guides still labelled Preview |
 | Azure Monitor | Workspace identity, service principal or organizational account | Managed by Azure Monitor | Only actively ingesting tables are listed | GA announced (November 2026); setup guides still labelled Preview |
 | CONNECT by AVEVA | Not yet published | Not yet published | Not yet published | GA announced (November 2026); no setup guide yet |
 
-The [November announcement](https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/onelake-the-unified-foundation-for-data-context-governance-and-ai/5423035#community-5423035-toc-hId--1150312869) labels catalog federation GA, but the detailed source guides still say Preview. Keep their published limits as planning constraints; do not infer that every preview restriction has gone. Dremio, AWS Glue and Google items hold at most 500 tables each, including tables that automatic sync adds. Azure Monitor has a soft limit of about 500.
+Microsoft's [17 November 2026 Ignite announcement](https://community.fabric.microsoft.com/blog/fbc_fabricupdatesblogs/onelake-the-unified-foundation-for-data-context-governance-and-ai/5423035#community-5423035-toc-hId--1150312869) labels catalog federation GA, but the detailed source guides still say Preview. Keep their published limits as planning constraints; the announcement does not make every feature GA. Dremio, AWS Glue and Google items hold at most 500 tables each, including tables that automatic sync adds. Azure Monitor has a soft limit of about 500.
 
 ## How Fabric reads Iceberg tables
 
 This section applies to Dremio, AWS Glue and Google Lakehouse runtime catalog. Azure Databricks and Azure Monitor already store Delta, so no conversion runs.
 
-Fabric engines read Delta. When a shortcut points at an Iceberg table, OneLake generates virtual Delta metadata (a `_delta_log` folder) over the table's existing Parquet files. This is metadata virtualisation: no data is rewritten or copied. Converting the latest Iceberg metadata version takes 5 seconds to 2 minutes. Commit to the source less often than every 2 minutes, or you may see an inconsistent view.
+Fabric engines read the virtual Delta table. When a shortcut points at an Iceberg table, OneLake generates virtual Delta metadata (a `_delta_log` folder) over the table's existing Parquet files. This is metadata virtualisation: no data is rewritten or copied. OneLake converts the latest metadata version, not each intermediate commit. Conversion can take 5 seconds to 2 minutes. For a consistent view, space source commits more than 2 minutes apart.
+
+Check that the source table root has a `metadata` directory containing `*.metadata.json` and only one table's set of metadata files. Iceberg metadata uses absolute paths; copying the folder to a new location does not make a working table. If you need a new location, have the source writer create a new table there rather than moving files or editing manifests. For a direct Iceberg storage shortcut used to diagnose conversion, follow the [OneLake layout guidance](https://learn.microsoft.com/fabric/onelake/onelake-iceberg-tables#if-conversion-wasnt-attempted): point at the table root from directly under **Tables** in a non-schema-enabled Lakehouse, not at `data`, `metadata` or a path under **Files**. This is distinct from creating a shortcut to an already mirrored table in a Lakehouse.
 
 ### Iceberg features that block or change conversion
 
 | Source table feature | What happens |
 | --- | --- |
 | Data files other than Parquet | Not supported |
-| Iceberg version | V2 supported; V3 partly: deletion vectors convert, V3-only types, default values and row lineage do not |
+| Iceberg version | V2 supported; V3 partly and only if the connector allows it: deletion vectors convert, row lineage is omitted and columns with reader defaults are dropped; write defaults are not translated |
 | 5,000 or more commits | No conversion; compact the table's metadata first |
 | Deletes | Position deletes and V3 deletion vectors become Delta deletion vectors; equality deletes make conversion fail |
 | Live files that span more than one partition spec, or changed partition columns after conversion | Conversion fails |
@@ -86,7 +90,7 @@ Fabric engines read Delta. When a shortcut points at an Iceberg table, OneLake g
 
 If conversion **fails**, the table keeps its last good version: it looks healthy but is stale. If a feature is **dropped**, conversion succeeds but a column or the partitioning is missing. The conversion log records both.
 
-Some Fabric engines cannot read data files that carry Iceberg V3 types, even after OneLake drops those columns. Keep V3-only types out of mirrored tables. Sources add their own rules, such as Google's 1 MB limit on `metadata.json`.
+Successful conversion does not prove that every engine can read the result. For example, the [Delta interoperability matrix](https://learn.microsoft.com/fabric/fundamentals/delta-lake-interoperability) lists `timestamp_ntz` for Fabric Spark but not for the SQL analytics endpoint. Some engines also cannot read Parquet files that carry Iceberg V3 types, even after OneLake drops those columns from the log. Prefer time zone-aware timestamps, keep V3-only types out of mirrored tables, and check both engines. Source limits still apply: for example, the Fabric Google connector documents V2 only and a 1 MB limit on `metadata.json`.
 
 ### Read the conversion log
 
@@ -100,7 +104,7 @@ The log shows a status, a UTC timestamp, the Iceberg metadata file it used and, 
 
 - **USER**: the source table has something OneLake cannot convert. Fix the table, then commit a change; conversion retries after each commit.
 - **SYSTEM**: an internal or transient error. Commit a change to retry. If it keeps failing, send support the whole log file.
-- **No log file**: conversion was not attempted. Check that the source object is a real Iceberg table with a `metadata` folder.
+- **No log file**: if you can open the table folder but there is no log, conversion was not attempted. Check the source table format, its metadata folder and the shortcut target before treating this as a failed conversion.
 
 Never edit the virtual log or the source manifests to force a refresh.
 
@@ -119,7 +123,7 @@ Every catalog source has two permission layers. Get both right before you open F
 1. **Catalog permissions** let Fabric list namespaces and tables, for example Unity Catalog `EXTERNAL USE SCHEMA` or AWS Glue `glue:Get*`.
 2. **Storage permissions** let Fabric read the files, for example ADLS ACLs, Dremio credential vending, `s3:GetObject` or `kms:Decrypt`.
 
-A table that appears in Fabric has passed only the first layer. Start with one namespace and one table you can change on demand.
+A table that appears in Fabric has passed discovery only. Check both layers: a valid catalog credential may still have no storage access, even if the same identity is used for both. Start with one namespace and one table you can change on demand.
 
 Source security does not travel with the catalog. Unity Catalog grants, Lake Formation filters, Google row and column policies and Azure Monitor table-level protection are not enforced on the mirrored item. Plan OneLake security before you share anything; see [Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md).
 
@@ -136,15 +140,15 @@ Agree two more things with the data owner. Automatic sync exposes future tables,
 | Fabric Private Link? | Not supported: Iceberg virtualisation is unavailable | Not listed as supported | Not listed as supported |
 
 - **Reachable is not anonymous.** Keep authentication on catalogs and buckets.
-- **Outbound access protection (Preview).** A workspace admin allows the provider's connection type as a whole, not just one catalog endpoint. Get approval for that provider-wide rule. Endpoint exceptions are not supported, and the backing storage needs no rule of its own.
+- **Outbound access protection (Preview for these catalog items).** It requires a workspace on a [paid Fabric F SKU in a supported region](https://learn.microsoft.com/fabric/security/workspace-outbound-access-protection-overview#considerations-and-limitations), not a trial. A workspace admin allows the provider's connection type as a whole, not just one catalog endpoint. Get approval for that provider-wide rule. Endpoint exceptions are not supported, and the backing storage needs no rule of its own. Both paths still need public reachability; the rule does not create a private connection.
 - **Regions.** Iceberg virtualisation is not available in Qatar Central or Norway West. Source storage can sit in another region or cloud; cross-region reads may add egress.
-- **Lakehouse shortcuts.** A Lakehouse shortcut to a mirrored catalog is OneLake-to-OneLake, so keep that Lakehouse on a capacity in the mirrored item's region.
+- **Lakehouse shortcuts.** For Iceberg virtualisation over a OneLake-to-OneLake shortcut, keep the Lakehouse on a capacity in the target item's region. This is not a requirement to put the external bucket in that region.
 
 [Appendix B: Data Gateway Reference](../appendix/gateway-reference.md) lists gateway support for every source.
 
 ## Credentials and ownership
 
-Every catalog connection runs on one stored credential. When it expires or its owner leaves, sync stops. Plan rotation on day one.
+Each catalog connection uses its configured identity, not the identity of the reader. Some connectors also vend separate short-lived file credentials. Revoking source permissions or letting the connection's credential expire can stop sync or reads. Plan rotation on day one.
 
 | Source | Credential | What breaks it | What to do |
 | --- | --- | --- | --- |
@@ -184,7 +188,7 @@ WHERE TABLE_SCHEMA = 'sales' AND TABLE_NAME = 'orders'
 ORDER BY ORDINAL_POSITION;
 ```
 
-A listed table that fails here points to storage access, not catalog access. If the source and the conversion log are current but the endpoint lags behind Spark, check metadata sync. On an endpoint using **new metadata sync**, run:
+A listed table that fails here has passed discovery, not necessarily file access or format conversion. Check storage access and the conversion log first. If the source and the log are current but the endpoint lags behind Spark, check metadata sync. On an endpoint using **new metadata sync**, run:
 
 ```sql
 SELECT * FROM sys.dm_db_external_tables_log_status;
@@ -221,7 +225,7 @@ The results should match Step 2. If SQL works but Spark fails, check the source 
 
 ### Step 5: Test as a consumer
 
-Give an intended reader access through OneLake security. Then repeat Step 2 as that reader, not as an admin.
+Give an intended reader access through OneLake security and test each intended query path as that reader, not as an admin. The Lakehouse shortcut's authentication mode and the query engine's identity mode are different settings. Even a pass-through shortcut uses the consumer item's owner at the shortcut target when read through **Direct Lake over SQL** or a SQL analytics endpoint in **delegated identity** mode. To pass the reader's identity to the OneLake target, use **Direct Lake over OneLake** or SQL in **user identity** mode, where available. Neither mode replaces the mirrored catalog's credential at the external source. For Spark or direct OneLake API access through an external shortcut, grant the required item-level **Read** permission as well as data access. See [OneLake shortcut security](https://learn.microsoft.com/fabric/onelake/onelake-shortcut-security) and [Get started with OneLake security](https://learn.microsoft.com/fabric/onelake/security/get-started-onelake-security).
 
 ## Troubleshoot
 
@@ -230,7 +234,7 @@ These symptoms are shared across the family. Each source chapter adds its own ro
 | Symptom or error | Cause | Fix |
 | --- | --- | --- |
 | Mirrored catalog card missing from **+ New item** | Tenant setting off | Ask a Fabric administrator to enable it |
-| Tables are listed but queries fail | Storage access, not catalog access | Check storage credentials, credential vending, KMS keys and reachability |
+| Tables are listed but queries fail | Storage access, conversion or reader access | Check storage credentials, credential vending, encryption keys and reachability; then check the log and the reader's permissions |
 | Table missing from the list | Out of scope, no catalog permission or unsupported object | Check the selection, grants and object type |
 | Table stuck at an old version | Conversion failed | Read the conversion log; fix USER errors, then commit |
 | Columns missing | Conversion dropped an unsupported type | Read the conversion log; change the source type or accept the gap |
@@ -246,18 +250,18 @@ Nothing is copied, so costs land in different places from database mirroring.
 | Cost | Who bills it |
 | --- | --- |
 | Queries from the SQL analytics endpoint, Spark, Power BI and Eventhouse | Fabric capacity |
-| OneLake operations through the shortcuts | Fabric capacity; see [OneLake consumption](https://learn.microsoft.com/fabric/onelake/onelake-consumption) |
+| OneLake operations through the shortcuts | Fabric capacity or separately billed under an applicable on-demand billing configuration; see [OneLake consumption](https://learn.microsoft.com/fabric/onelake/onelake-consumption) |
 | Storing the data; catalog and storage requests | The source: ADLS, S3, Cloud Storage, Dremio's storage or Azure Monitor retention |
 | Data leaving the source cloud or region | The source cloud's egress charges |
 | Mirrored-storage allowance | Does not apply: there is no replica in OneLake |
 
-Reads from S3 or Cloud Storage add request and data-transfer-out charges on every query. Do not count on shortcut caching, which Microsoft does not describe for catalog-created shortcuts. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md) for sizing.
+Reads from S3 or Cloud Storage can incur request and data-transfer-out charges. The [shortcut caching guide](https://learn.microsoft.com/fabric/onelake/onelake-shortcuts#caching) lists S3 and Cloud Storage shortcuts but does not confirm caching for catalog-created shortcuts. Budget for source reads unless you can verify otherwise. Eventhouse query acceleration is separate and can incur cache storage and indexing charges. See [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md) for sizing.
 
 ## CONNECT by AVEVA
 
 Microsoft's Ignite OneLake post lists CONNECT by AVEVA with Dremio, Azure Monitor, AWS Glue and Google Lakehouse runtime catalog under catalog federation. It says their tables "now appear in OneLake with zero data movement or duplication". It describes catalog federation as built on Apache Iceberg REST catalog APIs, kept in sync with each source, with OneLake shortcuts created automatically.
 
-There is no setup guide for CONNECT by AVEVA yet, so this book has no setup steps for it. When a guide appears, run this chapter's validation steps on a pilot table first.
+No public Fabric setup guide for CONNECT by AVEVA was identified in this pass. Do not assume that another provider's credentials, network options or table limits apply.
 
 ## Further reading
 

@@ -38,7 +38,7 @@ The SQL analytics endpoint supports `varchar(max)` up to 16 MB, but each source 
 | SQL Server, Azure SQL Database, Azure SQL Managed Instance | 1 MB |
 | SQL database in Fabric | 1 MB |
 | Azure Cosmos DB | 2 MB |
-| Cosmos DB in Fabric | Its native limitations still warn of 8 KB JSON truncation; do not import the external connector's 2 MB contract. |
+| Cosmos DB in Fabric | The [general mirroring guide](https://learn.microsoft.com/fabric/mirroring/troubleshooting#some-of-the-data-in-my-column-appears-to-be-truncated) lists 2 MB, but the [native Cosmos DB limitations](https://learn.microsoft.com/fabric/database/cosmos-db/limitations) warn of 8 KB JSON truncation. Test a known long document on your native endpoint. |
 
 Tables first mirrored before 18 November 2025 still use `varchar(8000)` and truncate longer strings. To check, run:
 
@@ -55,7 +55,7 @@ Through a Lakehouse shortcut, the Lakehouse's own SQL analytics endpoint applies
 
 ## Read mirrored tables with Spark
 
-Spark reads the Delta tables in OneLake directly. It sees a change as soon as the replicator commits it, without waiting for metadata sync.
+Spark reads Delta in OneLake without waiting for SQL metadata sync. Start a fresh read to check a committed change; a cached result or a read pinned to an earlier Delta version won't show it.
 
 ### Create a shortcut in a Lakehouse
 
@@ -104,7 +104,7 @@ From the mirrored item's SQL analytics endpoint, open the table's **Properties**
 
 For mirrored Delta tables, use the table history to choose two retained versions, then read each with `spark.read.format("delta").option("versionAsOf", version).load(path)`. Version and commit times are on the OneLake side, not timestamps of the source transaction. Test that both reads work: a retained log entry is not proof the old data files still exist.
 
-For a supported SQL analytics endpoint, [T-SQL time travel](https://learn.microsoft.com/fabric/data-warehouse/time-travel) is in preview. The current documented requirement is an endpoint **created with** new metadata sync; don't infer that every migrated endpoint or shortcut supports it. Use a UTC timestamp inside the available history, at or after the table's first visible snapshot:
+For a supported SQL analytics endpoint, [T-SQL time travel](https://learn.microsoft.com/fabric/data-warehouse/time-travel) is in preview. The documented requirement is an endpoint **created with** new metadata sync; don't infer that every migrated endpoint or shortcut supports it. Replace the sample timestamp with a UTC time inside the table's available history, at or after its first visible snapshot:
 
 ```sql
 SELECT OrderID, TotalAmount
@@ -184,8 +184,8 @@ For very large exports, benchmark a streamed SQL result against materialising on
 | --- | --- | --- |
 | Direct Lake on OneLake | You secure data with OneLake roles and want Direct Lake speed with no fallback | OneLake security. SQL RLS on the endpoint is not applied. |
 | Direct Lake on SQL | You need SQL views, or SQL RLS on the endpoint | The endpoint's permissions. Views and SQL RLS fall back to DirectQuery. |
-| DirectQuery | Every query must see the latest data under the endpoint's rules | The endpoint's permissions, for the viewer or the connection's identity |
-| Import | The model is small, needs Power Query transformations, or must work without a Fabric capacity | Semantic-model RLS. SQL rules apply only to the refresh identity. |
+| DirectQuery | Reports should query the endpoint rather than an imported copy | The endpoint's permissions, for the viewer or the connection's identity |
+| Import | You want a cached model, Power Query transformations or scheduled refresh | Semantic-model RLS. Source SQL rules apply only to the refresh identity. |
 
 ![Delta Parquet files in OneLake are read by direct file access into a Direct Lake semantic model in Power BI, which serves reports and dashboards](../assets/diagrams/chapter-08/diagram-02.png)
 
@@ -197,6 +197,8 @@ Direct Lake loads Delta data into the model's engine on demand, without an Impor
 
 - **Direct Lake on OneLake** reads the Delta tables directly and never falls back to DirectQuery.
 - **Direct Lake on SQL** uses the SQL analytics endpoint to discover tables and check permissions. It falls back to DirectQuery for SQL views and SQL-based granular access control. If you disable fallback, those queries fail instead.
+
+Check the source item in the [Direct Lake support table](https://learn.microsoft.com/fabric/fundamentals/direct-lake-overview#supported-fabric-data-sources). For example, Cosmos DB **in Fabric** supports Direct Lake on OneLake but not Direct Lake on SQL.
 
 With single sign-on (SSO), Direct Lake on OneLake checks each viewer's OneLake access. With a fixed-identity connection and SSO turned off, it uses that identity instead. Microsoft strongly recommends a fixed-identity cloud connection when you use semantic-model RLS. The model owner also needs access to the tables for framing. Test as an intended viewer and as someone who must be denied, following [Integrate Direct Lake security](https://learn.microsoft.com/fabric/fundamentals/direct-lake-security-integration).
 
@@ -216,7 +218,7 @@ Check these constraints early:
 
 ### DirectQuery and Import
 
-- **DirectQuery** sends each query to the SQL analytics endpoint, so the SQL engine applies the endpoint's rules.
+- **DirectQuery** queries the SQL analytics endpoint under its access rules. It does not remove source replication or metadata sync lag, and visuals can show cached results until they query again.
 - **Import** copies the data into the model on a schedule. Mirroring keeps running during an import refresh. Rules on the endpoint apply to the refresh identity only, so recreate per-viewer rules as semantic-model RLS.
 
 ## Further reading

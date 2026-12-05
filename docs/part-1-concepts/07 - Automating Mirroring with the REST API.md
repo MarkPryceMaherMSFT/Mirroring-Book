@@ -52,9 +52,9 @@ With user tokens, mirrored-database status calls accept `MirroredDatabase.Read.A
 
 ### Grant the source's managed identity access
 
-Some sources publish their changes with their own managed identity, which is not the identity that calls the API. Azure SQL Database, Azure SQL Managed Instance, Azure Database for PostgreSQL, Azure Database for MySQL and SQL Server 2025 work this way. That identity needs Read and Write on the mirrored database before you start mirroring. The portal grants it when you create a mirror there; the API and deployment pipelines do not.
+Some sources publish their changes with their own managed identity, which is not the identity that calls the API. Azure SQL Database, Azure SQL Managed Instance on its change-feed route, Azure Database for PostgreSQL, Azure Database for MySQL and SQL Server 2025 work this way. That identity needs Read and Write on the mirrored database before you start mirroring. Verify the grant after portal setup; after API creation or deployment, configure it separately.
 
-You can grant it by sharing the item in the portal, or by giving the identity a workspace role with the Add Workspace Role Assignment API. Only the API runs unattended:
+You can grant it by sharing the item in the portal, or by giving the identity a workspace role with the Add Workspace Role Assignment API if that broader grant is approved:
 
 ```http
 POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/roleAssignments
@@ -84,7 +84,7 @@ GET https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/mirroredDatabas
 
 ## The mirroring.json definition
 
-Create and update calls carry the mirror's configuration as a Base64-encoded definition part called `mirroring.json`. Decoded, a definition for Azure SQL Database that mirrors one table looks like this:
+Create and update calls carry the mirror's configuration as a Base64-encoded definition part called `mirroring.json`. The public definition also accepts optional `.platform` item metadata. Decoded, a definition for Azure SQL Database that mirrors one table looks like this:
 
 ```json
 {
@@ -165,7 +165,7 @@ Create also accepts two optional top-level fields. `folderId` places the item in
 
 Two gates follow:
 
-1. **The mirror is ready to start.** Wait for `getMirroringStatus` to return `Initialized`, never start while it is `Initializing`, and do not repeat a start while it is `Starting`. The endpoint has a separate provisioning state.
+1. **The mirror is ready to start.** The status reference describes `Initialized` as endpoint provisioning completed and ready for start. Wait for that state with no reported error. Never start while `Initializing`, or repeat a start while `Starting`. The endpoint's `provisioningStatus` is also available on Get Mirrored Database.
 1. **The data and consumer are ready.** After starting, wait for database `Running` and inspect every table. Then validate the endpoint and representative rows; a table state alone does not prove consumer freshness.
 
 Database status values are `Initializing`, `Initialized`, `Starting`, `Running`, `Paused`, `Stopping` and `Stopped`. Table status values are `Initialized`, `Snapshotting`, `Replicating`, `Reseeding`, `Stopped` and `Failed`. Microsoft may add values, so treat unknown ones as "not ready".
@@ -200,9 +200,16 @@ mirror = f"mirroredDatabases/{item['id']}"
 # 2. Grant the source publisher Read and Write before the start step.
 # Workspace role assignment is a separate, separately authorised operation.
 
+def mirror_status():
+    result = post(f"{mirror}/getMirroringStatus")
+    if result.get("error"):
+        code = result["error"].get("errorCode", "unknown")
+        raise RuntimeError(f"Mirroring status reported an error: {code}")
+    return result["status"]
+
 # 3. Wait for mirror initialisation, then start
 for _ in range(40):
-    if post(f"{mirror}/getMirroringStatus")["status"] == "Initialized":
+    if mirror_status() == "Initialized":
         break
     time.sleep(30)
 else:
@@ -211,7 +218,7 @@ post(f"{mirror}/startMirroring")
 
 # 4. Wait until every table has finished its snapshot
 for _ in range(120):
-    database_state = post(f"{mirror}/getMirroringStatus")["status"]
+    database_state = mirror_status()
     if database_state != "Running":
         time.sleep(60)
         continue
@@ -232,40 +239,20 @@ for _ in range(120):
     if failed:
         sys.exit(f"Failed tables: {failed}")
     if tables and all(t["status"] == "Replicating" for t in tables):
-        print(f"{len(tables)} tables replicating")
+        print(f"{len(tables)} reported tables replicating")
         break
     time.sleep(60)
 else:
     sys.exit("Timed out waiting for tables to replicate")
 ```
 
-Run this once for a new item. If a create response is lost, inspect the workspace before retrying; do not create a duplicate automatically. HTTP failures exit instead of reporting readiness. For `429`, honour `Retry-After`; validate endpoint provisioning and actual data separately after the script completes.
+Run this once for a new item. If a create response is lost, inspect the workspace before retrying; do not create a duplicate automatically. HTTP failures exit instead of reporting readiness. For `429`, honour `Retry-After`. Compare the reported table list against the expected configuration and validate endpoint data separately; the script cannot know whether an expected table was never selected.
 
 ![Flow showing that a 202 Accepted request is followed by polling the operation until it succeeds or fails; success leads to reading the result and validating the mirror table by table, failure leads to capturing the error before any retry](../assets/diagrams/chapter-06/walkthrough-api-completion-and-readiness.png)
 
 *Figure 7.2: An accepted request is not a ready mirror. Editable source: [Excalidraw](../assets/diagrams/chapter-06/walkthrough-api-completion-and-readiness.excalidraw).*
 
 ## Change a mirror's definition
-
-### Grant a source publisher access
-
-For a dedicated workspace where the broader grant is approved, [Add Workspace Role Assignment](https://learn.microsoft.com/rest/api/fabric/core/workspaces/add-workspace-role-assignment) can grant a source publisher Contributor:
-
-```http
-POST https://api.fabric.microsoft.com/v1/workspaces/{workspaceId}/roleAssignments
-```
-
-```json
-{
-  "principal": {
-    "id": "<source-publisher-object-id>",
-    "type": "ServicePrincipal"
-  },
-  "role": "Contributor"
-}
-```
-
-The caller needs Member or Admin and, for a user token, `Workspace.ReadWrite.All`. This grants access to other items in the workspace too; it is not an item-only permission. If that boundary is too broad, use approved item-level sharing between creation and start.
 
 ### Update item configuration
 

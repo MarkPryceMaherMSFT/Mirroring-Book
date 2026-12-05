@@ -10,16 +10,16 @@ Replication can fail quietly: one table stalls and reports go on serving yesterd
 
 * The mirrored database's **Monitor replication** view in the Fabric portal, for a quick look.
 * The REST API, for scripts and scheduled checks.
-* Workspace monitoring, which logs every table operation to an Eventhouse, for history and diagnosis.
+* Workspace monitoring, which logs supported mirroring operations to an Eventhouse, for history and diagnosis.
 * Fabric Activator, which turns a saved KQL query into an email or Teams alert.
 
-Workspace monitoring and the mirrored database operation logs are in preview.
+The [current workspace monitoring guide](https://learn.microsoft.com/fabric/fundamentals/workspace-monitoring-overview) lists mirrored database execution logs as supported telemetry. Availability and status of optional monitoring features can differ.
 
 ![1.00](../assets/diagrams/chapter-05/diagram-01.png)
 
 *Figure 6.1: Monitoring options for a mirrored database and what each is for.*
 
-These tools cover mirrored database items. Some integrations also have source-side status pages: see [Dataverse Link to Fabric](../part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md), [SAP via SAP Datasphere](../part-2-sources/31%20-%20SAP%20via%20SAP%20Datasphere.md) (for SAP Business Data Cloud Connect) and [Dynamics 365 Business Central](../part-2-sources/34%20-%20Dynamics%20365%20Business%20Central.md).
+These tools cover mirrored database items. Some integrations also have source-side status pages: see [Dataverse Link to Fabric](../part-2-sources/33%20-%20Dataverse%20Link%20to%20Fabric.md), [SAP via SAP Datasphere](../part-2-sources/31%20-%20SAP%20via%20SAP%20Datasphere.md) for the replication flow, and [Dynamics 365 Business Central](../part-2-sources/34%20-%20Dynamics%20365%20Business%20Central.md).
 
 ## Check replication in the portal
 
@@ -52,7 +52,7 @@ Backoff is not a status: it is how Fabric spaces out replication cycles when a s
 
 **Paused after a capacity resume.** Resuming the capacity is not proof that replication restarted. Select **Resume replication** if the mirror is paused, then check **Last completed** and a known change. The old position is usable only if the source still has the required change history. A long pause or log pressure can force a reseed. Do not use stop and start as a shortcut: for many sources that triggers a full reseed.
 
-**Dropped source tables.** If you mirror all data, dropping a source table deletes the mirrored table too. If you picked tables, the mirrored table stays and monitoring shows `The source table doesn't exist`. Removing it from the configuration deletes its data from OneLake, so check nobody still reads it. A dropped source schema stays in the SQL analytics endpoint as an empty schema.
+**Dropped source tables.** For native connectors that follow the [general drop behaviour](https://learn.microsoft.com/fabric/mirroring/troubleshooting#mirrored-table-or-schema-isnt-deleted-when-you-drop-it-in-the-source-database), dropping a table under **Mirror all data** also deletes the replica. A dropped explicitly selected table can remain with `The source table doesn't exist`. Removing it from the configuration deletes that replica; check downstream dependencies first. The endpoint can still show the empty schema.
 
 **Hard limits.** These two messages mean you have hit a limit, not a fault:
 
@@ -98,7 +98,7 @@ A `Running` database can still contain failed tables, so always check the tables
 
 ### A scheduled health check
 
-This script exits with code 1 if the database is not running, a table has failed, or latency exceeds a threshold. Schedule it inside your network and alert on a non-zero exit. `DefaultAzureCredential` uses a managed identity, workload identity or environment variables, so no secret appears on the command line.
+This script exits with code 1 if the database is not running, a reported table is not replicating, the API reports an error, or measured latency exceeds a threshold. Alert on a non-zero exit. Run it with an approved credential for the intended identity. `DefaultAzureCredential` can use managed identity, workload identity or environment configuration without a secret on the command line.
 
 ```python
 import math
@@ -119,8 +119,12 @@ def headers():
 
 r = requests.post(f"{url}/getMirroringStatus", headers=headers(), timeout=30)
 r.raise_for_status()
-status = r.json()["status"]
-problems = [] if status == "Running" else [f"database is {status}"]
+database = r.json()
+status = database["status"]
+if status != "Running" or database.get("error"):
+    error_code = (database.get("error") or {}).get("errorCode", "none")
+    sys.exit(f"database is {status}; API error code: {error_code}")
+problems = []
 
 params = {}
 seen_tokens = set()
@@ -144,7 +148,8 @@ while True:
         ):
             raise ValueError(f"{name}: invalid latency metric")
         if t["status"] != "Replicating" or t.get("error"):
-            problems.append(f"{name}: {t['status']}; {t.get('error')}")
+            error_code = (t.get("error") or {}).get("errorCode", "none")
+            problems.append(f"{name}: {t['status']}; API error code: {error_code}")
         if latency is None:
             unmeasured.append(name)
         elif latency > MAX_LATENCY_SECONDS:
@@ -169,12 +174,12 @@ Missing commit-latency metrics are not zero latency. For sources that do not exp
 
 ## Workspace monitoring
 
-Workspace monitoring keeps the history: it writes every mirrored table operation to the `MirroredDatabaseTableExecution` table in an Eventhouse KQL database.
+Workspace monitoring keeps the history of supported table operations in `MirroredDatabaseTableExecution`, in an Eventhouse KQL database. It is not a row-level audit log.
 
 ### Turn it on
 
 * Create a **monitoring item**, then turn on data collection, which starts off. It does not backfill earlier activity.
-* One monitoring item collects for a workspace, writing to its own Eventhouse or to another monitoring item's (which centralises several workspaces in one Azure region). You cannot change that choice later.
+* One monitoring item collects for a workspace, writing to its own Eventhouse or to another monitoring item's in the same Azure region. You cannot change that choice later. Centralising creates a separate monitoring KQL database per source workspace in the destination, which counts towards the destination workspace's item limit.
 * Data is kept for 30 days by default; change it under **Manage** > **Data policies** in the monitoring KQL database.
 * Contributors and above can query the logs, which can contain sensitive values. Monitoring uses capacity.
 * The current monitoring item supports workspace Private Link; legacy monitoring does not. The documentation describes temporarily disabling it for some enablement failures. That changes the network boundary: obtain the network owner's approval and a controlled change window, or escalate without weakening policy.
@@ -183,7 +188,7 @@ Set up monitoring before you lock down the network. With tenant-level Private Li
 
 ### The MirroredDatabaseTableExecution table
 
-These are the columns you will use. The [operation logs reference](https://learn.microsoft.com/fabric/mirroring/monitor-logs) lists them all; seven, including `Status` and `DurationMs`, are always empty for mirroring.
+These are the columns you will use. The [operation logs reference](https://learn.microsoft.com/fabric/mirroring/monitor-logs) lists them all; `Status` and `DurationMs`, for example, are not applicable to mirroring logs.
 
 | Column                   | Type     | Description                                                                                                                                                           |
 | ------------------------ | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -217,7 +222,7 @@ MirroredDatabaseTableExecution
 ```kusto
 MirroredDatabaseTableExecution
 | where ItemName == "MyMirroredDatabase" and Timestamp > ago(24h)
-| summarize Rows = sum(ProcessedRows), MB = round(sum(ProcessedBytes) / 1048576.0, 1)
+| summarize Rows = sum(ProcessedRows), MiB = round(sum(ProcessedBytes) / 1048576.0, 1)
     by bin(Timestamp, 1h), SourceSchemaName, SourceTableName
 | order by Timestamp desc
 ```
@@ -238,7 +243,8 @@ MirroredDatabaseTableExecution
 
 ```kusto
 MirroredDatabaseTableExecution
-| where ItemName == "MyMirroredDatabase" and SourceTableName == "Orders"
+| where ItemName == "MyMirroredDatabase"
+| where SourceSchemaName == "dbo" and SourceTableName == "Orders"
 | where Timestamp > ago(7d) and isnotnull(ReplicatorBatchLatency)
 | summarize P95LatencySeconds = percentile(ReplicatorBatchLatency, 95) by bin(Timestamp, 1h)
 | render timechart
@@ -266,7 +272,7 @@ MirroredDatabaseTableExecution
 
 Design the alert around how Activator behaves:
 
-* **One alert per row, on every run.** Match the lookback window to the schedule. A one-hour lookback on a 5-minute schedule alerts 12 times for one failure.
+* **One event per result row, on every run.** With the per-event action, a one-hour lookback on a 5-minute schedule can send about 12 notifications for one failure. Match the lookback to the schedule and test the rule's conditions.
 * **Filter on** **`ingestion_time()`**, as Microsoft's examples do, so delayed source timestamps do not exclude a newly ingested row. Overlapping runs and scheduling delays can still duplicate or miss notifications.
 * **Summarise** to one row per table, and define incident deduplication or a cooldown where required. A lookback filter alone does not guarantee one message per incident.
 * **Use the longest interval you can.** A query every 1 or 5 minutes keeps the monitoring Eventhouse always on, which costs capacity; it idles only after 5 minutes without queries or ingestion.
@@ -292,7 +298,7 @@ Trace one known, committed change by key. Record times in UTC and compare equiva
 | **Paused** after the capacity resumed                     | The mirror's status                                       | Select **Resume replication**.                                                                                        |
 | Row counts do not match the source                        | **Rows replicated** counts operations, not rows           | Compare counts directly (below).                                                                                      |
 
-To confirm a table is complete, count it in the SQL analytics endpoint and compare with the source:
+Use counts as a first check, under comparable permissions and at a consistent point in time. Matching counts do not prove that the values match; also check a known change by key:
 
 ```sql
 -- Count one mirrored table

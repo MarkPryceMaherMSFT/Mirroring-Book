@@ -6,19 +6,19 @@
 
 **Part index:** [Chapters in Part 2](readme.md)
 
-Snowflake is a multi-cloud data platform with separate storage and compute. Fabric Mirroring keeps selected Snowflake tables in OneLake as Delta tables, close to real time, so Power BI, Spark and T-SQL users can work with them without pipelines. Replication is free in Fabric but runs queries in Snowflake, so plan Snowflake credits as part of the design.
+Snowflake is a multi-cloud data platform with separate storage and compute. Fabric Mirroring keeps selected Snowflake tables in OneLake as Delta tables, close to real time, so Power BI, Spark and T-SQL users can work with them without pipelines. Core mirroring compute is free on provisioned Fabric capacities (F2 or higher), but mirroring runs queries in Snowflake, so plan Snowflake credits as part of the design.
 
 ## At a glance
 
 | Item | Detail |
 | --- | --- |
-| Status | GA |
+| Status | GA, including scheduled mirroring of supported views |
 | Mirroring type | Database mirroring for managed tables and views; metadata mirroring with shortcuts for Iceberg tables |
 | How data moves | Pull: Fabric polls Snowflake streams, and Snowflake unloads change batches to a OneLake staging path |
 | Gateway | Not needed for public accounts; VNet or on-premises data gateway for private accounts |
 | Publishing identity | Not applicable: Fabric signs in as a Snowflake service user (key pair) or with Microsoft Entra ID SSO |
 | Key limits | 1,000 tables; views refresh every 12 hours; no Private Link from Fabric to Snowflake |
-| Last verified | 27 November 2026 |
+| Last verified | 5 December 2026 |
 
 ## How it works
 
@@ -315,7 +315,7 @@ Row 2 should appear, change and disappear, while row 1 stays. Run all three at o
 
 - Record commit and arrival times. A quiet table can wait up to an hour for its next poll, so check table status before you restart anything.
 - **Rows replicated** counts operations, not rows. For production tables, compare a stable key range, not two moving totals.
-- If Spark shows a change that the SQL analytics endpoint does not, metadata sync is behind. Check `sys.dm_db_external_tables_log_status` and refresh, as described in [The SQL Server Family: Shared Setup and Comparison](12%20-%20The%20SQL%20Server%20Family%20-%20Shared%20Setup%20and%20Comparison.md); the check works for any mirrored database.
+- If Spark shows a change that SQL does not, check the endpoint and permissions, then metadata sync. Use Explorer **Refresh**; `sys.dm_db_external_tables_log_status` is available only on endpoints using new metadata sync (V2). See [The Anatomy of a Mirrored Database](../part-1-concepts/04%20-%20The%20Anatomy%20of%20a%20Mirrored%20Database.md).
 
 Inspect Fabric's streams without consuming them, and record `stale` and `stale_after`. Never run `CREATE OR REPLACE STREAM` or DML against them.
 
@@ -349,9 +349,14 @@ After sign-off, deselect the probe and ask its owner to drop it. Deselecting del
 
 ### Choose how to deliver view or dynamic-table results
 
-Use the paid [Mirroring Views capability](../part-1-concepts/10%20-%20Extended%20Capabilities.md#mirroring-views) for a supported view or materialized view when the roughly 12-hour refresh is enough. A dynamic table is **not** a supported native mirroring source. If that cadence or object coverage is not sufficient, materialise the approved result into a supported regular Snowflake table and mirror that table, or run a separately scheduled copy where the connector supports the object.
+Use the paid [Mirroring Views capability](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-views) for a supported view or materialized view when the 12-hour refresh is enough. Select the objects under **Views** during creation or in the configuration dashboard of an existing mirror, and acknowledge the billing prompt. Fabric runs the view query and stores its result as a Delta table; this is not stream-based change capture. A [dynamic table is not a supported native mirroring source](https://learn.microsoft.com/fabric/mirroring/snowflake-limitations#supported-object-types). If the cadence or object coverage is not sufficient, materialise the approved result into a supported regular Snowflake table and mirror that table, or run a separately scheduled copy where the connector supports the object.
 
-For Open Mirroring, [Snowflake supports streams on eligible views and dynamic tables](https://docs.snowflake.com/en/sql-reference/sql/create-stream); check the source object's restrictions and prove that its output has stable keys. Measure the dynamic table's own refresh delay before measuring the publisher. Consume a stream into durable Snowflake staging in a committed transaction, retain the batch until verified publication, and map inserts, updates and deletes to the landing-zone contract. Don't reset or replace the stream to mark a batch processed. If the object cannot provide a reliable change set, compare complete keyed snapshots instead. See [the notebook profile](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) for recovery risks in the sample.
+For a custom Open Mirroring publisher, check whether Snowflake can supply a reliable change set:
+
+- [Streams on views](https://docs.snowflake.com/en/user-guide/streams-intro#label-streams-views) require an eligible query and change tracking on the view and its base tables. For example, `GROUP BY` and `DISTINCT` are not eligible. Snowflake streams cannot track materialized views, even though Fabric can mirror their results on the 12-hour schedule.
+- [Streams on dynamic tables](https://docs.snowflake.com/en/user-guide/dynamic-tables/streams-on-dts) require incremental refresh and a standard delta stream created with `ON DYNAMIC TABLE`, not an append-only stream. If the mode is `AUTO`, check the resolved `refresh_mode` in `SHOW DYNAMIC TABLES`. Measure the dynamic table's own refresh delay separately from publishing delay. Reinitialisation can produce a large batch of delete/insert pairs with `METADATA$ISUPDATE = FALSE`; do not use that flag alone to decide what to delete.
+
+Prove that the output has stable keys and use a stream dedicated to the publisher. Consume it into durable Snowflake staging in a committed transaction, retain the batch for replay until verified publication, and map the net changes by key to the landing-zone contract. Do not reset the offset to mark a batch processed. If the object cannot provide reliable changes or a stream loses its history, reconcile from a complete keyed snapshot. See [the notebook profile](../part-3-open-mirroring/42%20-%20Open-Source%20Project%20Profiles.md#fabric-toolbox-notebooks) for recovery risks in the sample.
 
 ### Handover checklist
 
@@ -431,7 +436,7 @@ ORDER BY 4 DESC;
 
 ### Fabric cost
 
-- Replication compute is free, and mirrored storage is free up to your capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
+- On provisioned capacities (F2 or higher), core replication compute is free and mirrored storage is free up to your capacity's allowance; see [Cost and Capacity](../part-1-concepts/11%20-%20Cost%20and%20Capacity.md).
 - View mirroring and Delta change data feed are billed extended capabilities ([extended-capability billing](https://learn.microsoft.com/fabric/mirroring/extended-capabilities-billing)). Approve them before you enable them.
 - A VNet data gateway uses 4 capacity units per running member ([VNet data gateway capacity consumption](https://learn.microsoft.com/data-integration/vnet/data-gateway-business-model)). Mirroring polls all the time, so budget for the gateway running all day.
 - Iceberg shortcuts avoid a OneLake copy but add storage requests and egress at the provider.
@@ -440,7 +445,7 @@ ORDER BY 4 DESC;
 
 Snowflake's row-level and column-level policies do not travel with the data, and the mirror holds whatever the service user can read. Rebuild the controls you need in Fabric ([Securing Mirrored Data](../part-1-concepts/05%20-%20Securing%20Mirrored%20Data.md); [Secure data in mirrored Snowflake](https://learn.microsoft.com/fabric/mirroring/snowflake-how-to-data-security)).
 
-Snowflake security roles replication, announced in preview at FabCon Europe 2026, brings Snowflake role hierarchies, role assignments and grants into OneLake security (**Manage OneLake security**). It has no published setup guide yet. Before you rely on it, confirm which identities and grants it maps, how often it syncs, how revocations flow, what it costs, and whether your row access and masking policies are covered. Until then, manage Fabric access yourself.
+Microsoft announced Snowflake security roles replication in preview at FabCon Europe 2026, intended to bring Snowflake role hierarchies, role assignments and grants into OneLake security (**Manage OneLake security**). This announcement is not a setup or support contract. Before you rely on it, confirm which identities and grants it maps, how often it syncs, how revocations flow, what it costs, and whether your row access and masking policies are covered. Until then, manage Fabric access yourself.
 
 ## Troubleshoot
 
