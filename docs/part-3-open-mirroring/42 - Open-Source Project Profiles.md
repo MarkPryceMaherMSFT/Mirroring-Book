@@ -328,16 +328,16 @@ Run only that table. `8` is an example `ControlID`; a `Run` without one processe
 | Source systems | Whatever the calling code supplies as Arrow batches |
 | Change detection | None: the caller supplies the changes |
 | Language and runtime | Python |
-| Licence and authorship | [MIT](https://github.com/sqllocks/shape/blob/6c88537c0961a0068bbcd289a800dbcc13f7ec6b/LICENSE); GitHub account sqllocks |
-| Status and maintenance | Early access. Version reviewed: 0.9.1 (`6c88537`); newer releases are on PyPI |
+| Licence and authorship | [MIT](https://github.com/sqllocks/shape/blob/d09731e59b630fac11b7127c812c47ccca8ab64f/LICENSE); GitHub account sqllocks |
+| Status and maintenance | Early access. Version reviewed: 0.9.1 (`d09731e`); newer releases are on PyPI |
 
 **How to run it**
 
-1. Read the [usage guide](https://github.com/sqllocks/shape/blob/6c88537c0961a0068bbcd289a800dbcc13f7ec6b/docs/FABRIC_MIRROR.md) for sink options and Azure dependencies.
+1. Read the [usage guide](https://github.com/sqllocks/shape/blob/d09731e59b630fac11b7127c812c47ccca8ab64f/docs/FABRIC_MIRROR.md) for sink options and Azure dependencies.
 
 **Notes**
 
-- The [sink](https://github.com/sqllocks/shape/blob/6c88537c0961a0068bbcd289a800dbcc13f7ec6b/src/shape/builtins/sinks/fabric_mirror.py) supports Parquet and CSV, validates markers, puts the marker last and requires keys for non-insert operations. Its [contract tests](https://github.com/sqllocks/shape/blob/6c88537c0961a0068bbcd289a800dbcc13f7ec6b/tests/io/test_fabric_mirror.py) are good examples, but they mock the file system, so test against OneLake that `fs.mv` is an atomic rename. The caller still owns the source starting point, checkpoints, delete capture and recovery.
+- The [sink](https://github.com/sqllocks/shape/blob/d09731e59b630fac11b7127c812c47ccca8ab64f/src/shape/builtins/sinks/fabric_mirror.py) supports Parquet and CSV, validates markers, puts the marker last and requires keys for non-insert operations. Its [contract tests](https://github.com/sqllocks/shape/blob/d09731e59b630fac11b7127c812c47ccca8ab64f/tests/io/test_fabric_mirror.py) are good examples, but they mock the file system, so test against OneLake that `fs.mv` is an atomic rename. The caller still owns the source starting point, checkpoints, delete capture and recovery.
 
 ## fabric-open-mirroring-benchmark
 

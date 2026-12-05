@@ -21,6 +21,7 @@
     "replayable", "Qlik", "nullability", "ZSTD", "Nonsequential", "pyarrow", "Polyform",
     "Noncommercial", "mirrorconfig", "resnapshot", "resnapshotting", "Senf", "mirrorpostgres", "srutz", "CETAS",
     "HIGHWATERMARK", "DPAPI", "Streamlit", "nikunj", "itdhm", "lmoloney", "sqllocks",
-    "mdrakiburrahman", "Xtract", "Stelo", "Striim", "Tessell", "Profisee"
+    "mdrakiburrahman", "Xtract", "Stelo", "Striim", "Tessell", "Profisee",
+    "cleanup", "cooldown", "JDBC", "idempotently", "sqlcmd", "psql", "runbooks"
   ]
 }

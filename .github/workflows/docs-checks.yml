@@ -8,12 +8,25 @@ on:
 jobs:
   links:
     runs-on: ubuntu-latest
+    env:
+      BOT_RESTRICTED_URLS: '^https://(blog\.fabric\.microsoft\.com/en-us/blog/|community\.fabric\.microsoft\.com/(blog/|category/|discussions/|t5/)|community\.sap\.com/t5/|dev\.mysql\.com/doc/refman/|marketplace\.microsoft\.com/[^/]+/product/)'
     steps:
       - uses: actions/checkout@v4
       - name: Check links
         uses: lycheeverse/lychee-action@v2
         with:
-          args: --no-progress --max-concurrency 4 --accept '200..=299,429' './**/*.md'
+          args: >-
+            --no-progress --max-concurrency 4 --accept '200..=299,429'
+            --exclude '${{ env.BOT_RESTRICTED_URLS }}' './**/*.md'
+          fail: true
+      # On these documented routes, HTTP 403 is inconclusive; 404 and other failures still fail the check.
+      - name: Check bot-restricted reference sites
+        uses: lycheeverse/lychee-action@v2
+        with:
+          args: >-
+            --no-progress --max-concurrency 4 --accept '200..=299,403,429'
+            --exclude '.*' --include '${{ env.BOT_RESTRICTED_URLS }}' './**/*.md'
+          output: lychee/bot-restricted.md
           fail: true
   lint:
     runs-on: ubuntu-latest
